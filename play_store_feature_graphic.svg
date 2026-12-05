@@ -1,96 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+  <!-- Play Store feature graphic, AF-family layout in CWAF's signal red.
+       Bottom edge keys "CQ CQ CQ DE CWAF CWAF K" in Morse. -->
   <defs>
-    <!-- Background gradient matching app theme -->
-    <radialGradient id="bg" cx="512" cy="250" r="600" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1A2238"/>
-      <stop offset="0.6" stop-color="#0A1020"/>
-      <stop offset="1" stop-color="#04070E"/>
-    </radialGradient>
-    <!-- Amber halo behind icon -->
-    <radialGradient id="icon-halo" cx="200" cy="250" r="160" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFAF5E" stop-opacity="0.12"/>
-      <stop offset="0.6" stop-color="#FFAF5E" stop-opacity="0.03"/>
-      <stop offset="1" stop-color="#FFAF5E" stop-opacity="0"/>
-    </radialGradient>
-    <!-- Subtle horizontal light streak -->
-    <linearGradient id="streak" x1="0" y1="250" x2="1024" y2="250" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFAF5E" stop-opacity="0"/>
-      <stop offset="0.15" stop-color="#FFAF5E" stop-opacity="0.04"/>
-      <stop offset="0.5" stop-color="#FFAF5E" stop-opacity="0.02"/>
-      <stop offset="0.85" stop-color="#FFAF5E" stop-opacity="0.04"/>
-      <stop offset="1" stop-color="#FFAF5E" stop-opacity="0"/>
-    </linearGradient>
-    <!-- Icon disc gradient -->
-    <linearGradient id="disc-grad" x1="200" y1="220" x2="200" y2="280" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFD7A0"/>
-      <stop offset="0.5" stop-color="#FFAF5E"/>
-      <stop offset="1" stop-color="#FF8A2C"/>
-    </linearGradient>
+    <radialGradient id="bg" cx="512" cy="250" r="600" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1A2238"/><stop offset="0.6" stop-color="#0A1020"/><stop offset="1" stop-color="#04070E"/></radialGradient>
+    <radialGradient id="icon-halo" cx="200" cy="250" r="160" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4057" stop-opacity="0.14"/><stop offset="0.6" stop-color="#FF4057" stop-opacity="0.03"/><stop offset="1" stop-color="#FF4057" stop-opacity="0"/></radialGradient>
+    <linearGradient id="streak" x1="0" y1="250" x2="1024" y2="250" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4057" stop-opacity="0"/><stop offset="0.15" stop-color="#FF4057" stop-opacity="0.04"/><stop offset="0.5" stop-color="#FF4057" stop-opacity="0.02"/><stop offset="0.85" stop-color="#FF4057" stop-opacity="0.04"/><stop offset="1" stop-color="#FF4057" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fg-disc" x1="54" y1="50" x2="54" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFC9CF"/><stop offset="0.5" stop-color="#FF4057"/><stop offset="1" stop-color="#D4143A"/></linearGradient>
   </defs>
-
-  <!-- Background -->
   <rect width="1024" height="500" fill="url(#bg)"/>
   <rect width="1024" height="500" fill="url(#streak)"/>
-
-  <!-- Decorative range rings (faint, behind everything) -->
   <circle cx="200" cy="250" r="180" fill="none" stroke="#A0B6DC" stroke-opacity="0.06" stroke-width="0.8"/>
   <circle cx="200" cy="250" r="140" fill="none" stroke="#A0B6DC" stroke-opacity="0.08" stroke-width="0.8"/>
-
-  <!-- Amber halo behind icon area -->
   <circle cx="200" cy="250" r="160" fill="url(#icon-halo)"/>
-
-  <!-- ===== ICON (scaled up, centered at 200, 250) ===== -->
   <g transform="translate(200,250) scale(4.2) translate(-54,-57)">
-    <!-- Range rings -->
-    <circle cx="54" cy="57" r="30" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
-    <circle cx="54" cy="57" r="21" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
-    <!-- Signal arcs -->
-    <path d="M22,57 A32,32 0 0,1 86,57" fill="none" stroke="#FFAF5E" stroke-opacity="0.333" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M30,57 A24,24 0 0,1 78,57" fill="none" stroke="#FFAF5E" stroke-opacity="0.6" stroke-width="2.8" stroke-linecap="round"/>
-    <path d="M38,57 A16,16 0 0,1 70,57" fill="none" stroke="#FFC880" stroke-width="3.2" stroke-linecap="round"/>
-    <!-- Center disc -->
-    <circle cx="54" cy="57" r="7" fill="url(#disc-grad)"/>
-    <circle cx="54" cy="57" r="7" fill="none" stroke="#FFE6BE" stroke-opacity="0.6" stroke-width="0.4"/>
-    <!-- Specular highlight -->
-    <ellipse cx="52" cy="54.5" rx="2.4" ry="1.6" fill="#FFF5DC" fill-opacity="0.627"/>
-    <!-- Sparks -->
-    <circle cx="22" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.5"/>
-    <circle cx="86" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.5"/>
-    <circle cx="30" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.5"/>
-    <circle cx="78" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.5"/>
+<circle cx="54" cy="57" r="30" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
+<circle cx="54" cy="57" r="21" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
+<path d="M22,57 A32,32 0 0,1 86,57" fill="none" stroke="#FF4057" stroke-opacity="0.333" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M30,57 A24,24 0 0,1 78,57" fill="none" stroke="#FF4057" stroke-opacity="0.6" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M38,57 A16,16 0 0,1 70,57" fill="none" stroke="#FF6B7D" stroke-width="3.2" stroke-linecap="round"/>
+<circle cx="54" cy="57" r="7" fill="url(#fg-disc)"/>
+<circle cx="54" cy="57" r="7" fill="none" stroke="#FFDCE0" stroke-opacity="0.6" stroke-width="0.4"/>
+<ellipse cx="52" cy="54.5" rx="2.4" ry="1.6" fill="#FFF1F2" fill-opacity="0.627"/>
+<circle cx="22" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.5"/>
+<circle cx="86" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.5"/>
+<circle cx="30" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.5"/>
+<circle cx="78" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.5"/>
   </g>
-
-  <!-- ===== TEXT ===== -->
-  <!-- App name -->
-  <text x="420" y="225" font-family="'SF Pro Display', 'Helvetica Neue', 'Arial', sans-serif" font-size="72" font-weight="700" fill="#FFFFFF" letter-spacing="2">FT8AF</text>
-
-  <!-- Tagline -->
-  <text x="423" y="290" font-family="'SF Pro Display', 'Helvetica Neue', 'Arial', sans-serif" font-size="28" font-weight="400" fill="#A0B6DC" letter-spacing="0.5">FT8 on Android</text>
-
-  <!-- Subtitle -->
-  <text x="423" y="335" font-family="'SF Pro Display', 'Helvetica Neue', 'Arial', sans-serif" font-size="20" font-weight="400" fill="#A0B6DC" fill-opacity="0.6" letter-spacing="0.3">Decode the band. Work the world.</text>
-
-  <!-- Decorative dots along bottom edge (like waterfall frequency markers) -->
-  <g fill="#FFAF5E" fill-opacity="0.15">
-    <circle cx="50" cy="470" r="1.5"/>
-    <circle cx="100" cy="470" r="1.5"/>
-    <circle cx="150" cy="470" r="1.5"/>
-    <circle cx="200" cy="470" r="1.5"/>
-    <circle cx="250" cy="470" r="1.5"/>
-    <circle cx="300" cy="470" r="1.5"/>
-    <circle cx="350" cy="470" r="1.5"/>
-    <circle cx="400" cy="470" r="1.5"/>
-    <circle cx="450" cy="470" r="1.5"/>
-    <circle cx="500" cy="470" r="1.5"/>
-    <circle cx="550" cy="470" r="1.5"/>
-    <circle cx="600" cy="470" r="1.5"/>
-    <circle cx="650" cy="470" r="1.5"/>
-    <circle cx="700" cy="470" r="1.5"/>
-    <circle cx="750" cy="470" r="1.5"/>
-    <circle cx="800" cy="470" r="1.5"/>
-    <circle cx="850" cy="470" r="1.5"/>
-    <circle cx="900" cy="470" r="1.5"/>
-    <circle cx="950" cy="470" r="1.5"/>
-    <circle cx="1000" cy="470" r="1.5"/>
-  </g>
+  <text x="420" y="225" font-family="'SF Pro Display', 'Helvetica Neue', 'Arial', sans-serif" font-size="72" font-weight="700" fill="#FFFFFF" letter-spacing="2">CW<tspan fill="#FF4057">AF</tspan></text>
+  <text x="423" y="290" font-family="'SF Pro Display', 'Helvetica Neue', 'Arial', sans-serif" font-size="28" font-weight="400" fill="#A0B6DC" letter-spacing="0.5">CW on Android</text>
+  <text x="423" y="335" font-family="'SF Pro Display', 'Helvetica Neue', 'Arial', sans-serif" font-size="20" font-weight="400" fill="#A0B6DC" fill-opacity="0.6" letter-spacing="0.3">Copy the code. Work the world.</text>
+  <g fill="#FF4057" fill-opacity="0.3"><rect x="54" y="468" width="12" height="4" rx="2"/><rect x="70" y="468" width="4" height="4" rx="2"/><rect x="78" y="468" width="12" height="4" rx="2"/><rect x="94" y="468" width="4" height="4" rx="2"/><rect x="110" y="468" width="12" height="4" rx="2"/><rect x="126" y="468" width="12" height="4" rx="2"/><rect x="142" y="468" width="4" height="4" rx="2"/><rect x="150" y="468" width="12" height="4" rx="2"/><rect x="190" y="468" width="12" height="4" rx="2"/><rect x="206" y="468" width="4" height="4" rx="2"/><rect x="214" y="468" width="12" height="4" rx="2"/><rect x="230" y="468" width="4" height="4" rx="2"/><rect x="246" y="468" width="12" height="4" rx="2"/><rect x="262" y="468" width="12" height="4" rx="2"/><rect x="278" y="468" width="4" height="4" rx="2"/><rect x="286" y="468" width="12" height="4" rx="2"/><rect x="326" y="468" width="12" height="4" rx="2"/><rect x="342" y="468" width="4" height="4" rx="2"/><rect x="350" y="468" width="12" height="4" rx="2"/><rect x="366" y="468" width="4" height="4" rx="2"/><rect x="382" y="468" width="12" height="4" rx="2"/><rect x="398" y="468" width="12" height="4" rx="2"/><rect x="414" y="468" width="4" height="4" rx="2"/><rect x="422" y="468" width="12" height="4" rx="2"/><rect x="462" y="468" width="12" height="4" rx="2"/><rect x="478" y="468" width="4" height="4" rx="2"/><rect x="486" y="468" width="4" height="4" rx="2"/><rect x="502" y="468" width="4" height="4" rx="2"/><rect x="534" y="468" width="12" height="4" rx="2"/><rect x="550" y="468" width="4" height="4" rx="2"/><rect x="558" y="468" width="12" height="4" rx="2"/><rect x="574" y="468" width="4" height="4" rx="2"/><rect x="590" y="468" width="4" height="4" rx="2"/><rect x="598" y="468" width="12" height="4" rx="2"/><rect x="614" y="468" width="12" height="4" rx="2"/><rect x="638" y="468" width="4" height="4" rx="2"/><rect x="646" y="468" width="12" height="4" rx="2"/><rect x="670" y="468" width="4" height="4" rx="2"/><rect x="678" y="468" width="4" height="4" rx="2"/><rect x="686" y="468" width="12" height="4" rx="2"/><rect x="702" y="468" width="4" height="4" rx="2"/><rect x="734" y="468" width="12" height="4" rx="2"/><rect x="750" y="468" width="4" height="4" rx="2"/><rect x="758" y="468" width="12" height="4" rx="2"/><rect x="774" y="468" width="4" height="4" rx="2"/><rect x="790" y="468" width="4" height="4" rx="2"/><rect x="798" y="468" width="12" height="4" rx="2"/><rect x="814" y="468" width="12" height="4" rx="2"/><rect x="838" y="468" width="4" height="4" rx="2"/><rect x="846" y="468" width="12" height="4" rx="2"/><rect x="870" y="468" width="4" height="4" rx="2"/><rect x="878" y="468" width="4" height="4" rx="2"/><rect x="886" y="468" width="12" height="4" rx="2"/><rect x="902" y="468" width="4" height="4" rx="2"/><rect x="934" y="468" width="12" height="4" rx="2"/><rect x="950" y="468" width="4" height="4" rx="2"/><rect x="958" y="468" width="12" height="4" rx="2"/></g>
 </svg>

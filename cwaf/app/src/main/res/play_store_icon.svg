@@ -1,55 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
-  <defs>
-    <!-- Background: deep-navy radial gradient -->
-    <radialGradient id="bg-grad" cx="54" cy="45" r="68" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1A2238"/>
-      <stop offset="0.55" stop-color="#0A1020"/>
-      <stop offset="1" stop-color="#04070E"/>
-    </radialGradient>
-    <!-- Background: amber center halo -->
-    <radialGradient id="halo-grad" cx="54" cy="57" r="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFAF5E" stop-opacity="0.2"/>
-      <stop offset="0.7" stop-color="#FFAF5E" stop-opacity="0.039"/>
-      <stop offset="1" stop-color="#FFAF5E" stop-opacity="0"/>
-    </radialGradient>
-    <!-- Foreground: center disc linear gradient -->
-    <linearGradient id="disc-grad" x1="54" y1="50" x2="54" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFD7A0"/>
-      <stop offset="0.5" stop-color="#FFAF5E"/>
-      <stop offset="1" stop-color="#FF8A2C"/>
-    </linearGradient>
-    <!-- Circular adaptive-icon mask -->
-    <clipPath id="circle-mask">
-      <circle cx="54" cy="54" r="50"/>
-    </clipPath>
-  </defs>
-
-  <g clip-path="url(#circle-mask)">
-    <!-- ===== BACKGROUND LAYER ===== -->
-    <rect x="0" y="0" width="108" height="108" fill="url(#bg-grad)"/>
-    <circle cx="54" cy="57" r="38" fill="url(#halo-grad)"/>
-
-    <!-- ===== FOREGROUND LAYER ===== -->
-    <!-- Range rings -->
-    <circle cx="54" cy="57" r="30" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
-    <circle cx="54" cy="57" r="21" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
-
-    <!-- Signal arcs (top half, outer to inner) -->
-    <path d="M22,57 A32,32 0 0,1 86,57" fill="none" stroke="#FFAF5E" stroke-opacity="0.333" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M30,57 A24,24 0 0,1 78,57" fill="none" stroke="#FFAF5E" stroke-opacity="0.6" stroke-width="2.8" stroke-linecap="round"/>
-    <path d="M38,57 A16,16 0 0,1 70,57" fill="none" stroke="#FFC880" stroke-width="3.2" stroke-linecap="round"/>
-
-    <!-- Center disc -->
-    <circle cx="54" cy="57" r="7" fill="url(#disc-grad)"/>
-    <!-- Disc rim -->
-    <circle cx="54" cy="57" r="7" fill="none" stroke="#FFE6BE" stroke-opacity="0.6" stroke-width="0.4"/>
-    <!-- Specular highlight -->
-    <ellipse cx="52" cy="54.5" rx="2.4" ry="1.6" fill="#FFF5DC" fill-opacity="0.627"/>
-
-    <!-- Signal sparks -->
-    <circle cx="22" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.502"/>
-    <circle cx="86" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.502"/>
-    <circle cx="30" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.502"/>
-    <circle cx="78" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.502"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<!-- Play Store icon: the AF-family mark (signal arcs over the center disc)
+     in CWAF's signal-red palette. Circle-clipped like the sibling apps. -->
+<defs>
+<radialGradient id="ps-bg" cx="50%" cy="42%" r="60%"><stop offset="0%" stop-color="#1A2238"/><stop offset="55%" stop-color="#0A1020"/><stop offset="100%" stop-color="#04070E"/></radialGradient>
+<radialGradient id="ps-halo" cx="50%" cy="52%" r="40%"><stop offset="0%" stop-color="#FF4057" stop-opacity="0.20"/><stop offset="70%" stop-color="#FF4057" stop-opacity="0.04"/><stop offset="100%" stop-color="#FF4057" stop-opacity="0"/></radialGradient>
+<linearGradient id="ps-disc" x1="54" y1="50" x2="54" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFC9CF"/><stop offset="0.5" stop-color="#FF4057"/><stop offset="1" stop-color="#D4143A"/></linearGradient>
+<clipPath id="ps-clip"><circle cx="256" cy="256" r="256"/></clipPath>
+</defs>
+<g clip-path="url(#ps-clip)">
+<rect x="0" y="0" width="512" height="512" fill="url(#ps-bg)"/>
+<circle cx="256" cy="266" r="240" fill="url(#ps-halo)"/>
+<g transform="translate(256,256) scale(4.7) translate(-54,-54)">
+<circle cx="54" cy="57" r="30" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
+<circle cx="54" cy="57" r="21" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
+<path d="M22,57 A32,32 0 0,1 86,57" fill="none" stroke="#FF4057" stroke-opacity="0.333" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M30,57 A24,24 0 0,1 78,57" fill="none" stroke="#FF4057" stroke-opacity="0.6" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M38,57 A16,16 0 0,1 70,57" fill="none" stroke="#FF6B7D" stroke-width="3.2" stroke-linecap="round"/>
+<circle cx="54" cy="57" r="7" fill="url(#ps-disc)"/>
+<circle cx="54" cy="57" r="7" fill="none" stroke="#FFDCE0" stroke-opacity="0.6" stroke-width="0.4"/>
+<ellipse cx="52" cy="54.5" rx="2.4" ry="1.6" fill="#FFF1F2" fill-opacity="0.627"/>
+<circle cx="22" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.5"/>
+<circle cx="86" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.5"/>
+<circle cx="30" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.5"/>
+<circle cx="78" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.5"/>
+</g>
+</g>
 </svg>
