@@ -1,19 +1,19 @@
 # Privacy Policy
 
-**FT8AF**
-Last updated: May 20, 2026
+**CWAF**
+Last updated: December 5, 2026
 
 ## Overview
 
-FT8AF is an open-source amateur radio application. Your privacy is important to us. This policy explains what data the app collects, how it is used, and what choices you have.
+CWAF is an open-source amateur radio application. Your privacy is important to us. This policy explains what data the app collects, how it is used, and what choices you have.
 
 ## Data Collection
 
-FT8AF does **not** collect, transmit, or sell personal information to third parties for advertising or analytics purposes. The app contains no ads, no tracking SDKs, and no telemetry.
+CWAF does **not** collect, transmit, or sell personal information to third parties for advertising or analytics purposes. The app contains no ads, no tracking SDKs, and no telemetry.
 
 ### Data You Provide
 
-- **Operator identity**: Your callsign and Maidenhead grid square, entered in Settings. This information is stored locally on your device and is only transmitted over the air as part of normal FT8 radio operation.
+- **Operator identity**: Your callsign and Maidenhead grid square, entered in Settings. This information is stored locally on your device and is only transmitted over the air as part of normal CW radio operation.
 - **QSO logs**: Contact records are stored in a local database on your device.
 
 ### Data Shared with Third-Party Services
@@ -32,19 +32,19 @@ If you enable "Auto-update Grid (GPS)" in Settings, the app accesses your device
 
 ## Data Storage
 
-All data is stored locally on your device in the app's private storage. No data is stored on external servers operated by FT8AF.
+All data is stored locally on your device in the app's private storage. No data is stored on external servers operated by CWAF.
 
 ## Data Sharing
 
-FT8AF does not share your data with any party except the third-party logging services listed above, and only when you explicitly configure them.
+CWAF does not share your data with any party except the third-party logging services listed above, and only when you explicitly configure them.
 
 ## Children's Privacy
 
-FT8AF does not knowingly collect information from children under 13. The app is intended for licensed amateur radio operators.
+CWAF does not knowingly collect information from children under 13. The app is intended for licensed amateur radio operators.
 
 ## Open Source
 
-FT8AF is open-source software licensed under the MIT License. You can review the complete source code at [github.com/patrickrb/FT8AF](https://github.com/patrickrb/FT8AF).
+CWAF is open-source software licensed under the MIT License. You can review the complete source code at [github.com/patrickrb/cwaf](https://github.com/patrickrb/cwaf).
 
 ## Changes to This Policy
 
@@ -52,4 +52,4 @@ If this policy is updated, the revised version will be posted to this page with 
 
 ## Contact
 
-If you have questions about this privacy policy, please open an issue on the [GitHub repository](https://github.com/patrickrb/FT8AF/issues).
+If you have questions about this privacy policy, please open an issue on the [GitHub repository](https://github.com/patrickrb/cwaf/issues).
