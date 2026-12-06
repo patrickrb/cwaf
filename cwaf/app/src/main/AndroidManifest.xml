@@ -5,9 +5,11 @@
     <!-- <uses-permission -->
     <!-- android:name="android.permission.WRITE_EXTERNAL_STORAGE" -->
     <!-- tools:ignore="ScopedStorage" /> -->
-    <!-- Allow access to CellID or WiFi hotspots for coarse location -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" /> <!-- For GPS location access -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- No location permissions on purpose: nothing reachable in CWAF uses location
+         yet, and Play's location declaration needs a user-facing feature behind it.
+         Restore ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION here (and in
+         launchPermissions() in ComposeMainActivity.kt) together with the GPS grid /
+         GPS clock settings. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission
         android:name="android.permission.BLUETOOTH"

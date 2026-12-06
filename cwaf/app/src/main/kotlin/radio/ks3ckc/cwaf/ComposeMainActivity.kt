@@ -1,6 +1,7 @@
 package radio.ks3ckc.cwaf
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
@@ -251,25 +252,8 @@ class ComposeMainActivity : AppCompatActivity() {
         mainViewModel.mutablePreselectCallsign.postValue(callsign)
     }
 
-    private fun buildPermissionsList(): Array<String> {
-        val base = mutableListOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.ACCESS_WIFI_STATE,
-            Manifest.permission.BLUETOOTH,
-            Manifest.permission.BLUETOOTH_ADMIN,
-            Manifest.permission.MODIFY_AUDIO_SETTINGS,
-            Manifest.permission.WAKE_LOCK,
-            Manifest.permission.ACCESS_FINE_LOCATION,
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            base.add(Manifest.permission.BLUETOOTH_CONNECT)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            base.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        return base.toTypedArray()
-    }
+    private fun buildPermissionsList(): Array<String> =
+        launchPermissions(Build.VERSION.SDK_INT).toTypedArray()
 
     private fun checkPermission(permissions: Array<String>) {
         val needed = permissions.filter {
@@ -721,6 +705,38 @@ class ComposeMainActivity : AppCompatActivity() {
         mainViewModel.utcTimer?.delete()
         System.exit(0)
     }
+}
+
+/**
+ * The permissions requested at launch on a device running API level [sdkInt].
+ *
+ * Location is deliberately absent: the manifest no longer declares it, because
+ * nothing reachable in CWAF uses location yet (the GPS grid / GPS clock toggles
+ * live in settings screens that are not wired in). Add ACCESS_COARSE_LOCATION
+ * and ACCESS_FINE_LOCATION back here and in the manifest together with those
+ * settings. Top-level + [internal] so the list can be unit-tested without
+ * constructing the Activity.
+ *
+ * InlinedApi is suppressed because the API 31/33 permission names are gated on
+ * [sdkInt], which lint cannot see through the way it sees Build.VERSION.SDK_INT.
+ */
+@SuppressLint("InlinedApi")
+internal fun launchPermissions(sdkInt: Int): List<String> {
+    val permissions = mutableListOf(
+        Manifest.permission.RECORD_AUDIO,
+        Manifest.permission.ACCESS_WIFI_STATE,
+        Manifest.permission.BLUETOOTH,
+        Manifest.permission.BLUETOOTH_ADMIN,
+        Manifest.permission.MODIFY_AUDIO_SETTINGS,
+        Manifest.permission.WAKE_LOCK,
+    )
+    if (sdkInt >= Build.VERSION_CODES.S) {
+        permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+    if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+        permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    return permissions
 }
 
 /**

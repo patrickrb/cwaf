@@ -23,19 +23,21 @@ import radio.ks3ckc.cwaf.ComposeMainActivity
 class AppSmokeTest {
 
     /**
-     * ComposeMainActivity.onCreate requests these dangerous permissions. On a
+     * ComposeMainActivity.onCreate requests this dangerous permission. On a
      * fresh install the system permission dialog sits on top of the activity,
      * which then never leaves PAUSED and the RESUMED assertion below times out.
-     * Pre-granting them lets the activity reach RESUMED so the test exercises
+     * Pre-granting it lets the activity reach RESUMED so the test exercises
      * the real launch path rather than the one-time permission prompt. (On the
      * API-30 CI image BLUETOOTH_CONNECT/POST_NOTIFICATIONS aren't requested, so
-     * these three cover every dialog-triggering permission.)
+     * RECORD_AUDIO is the only dialog-triggering permission.)
+     *
+     * Only grant permissions the manifest declares: GrantPermissionRule fails
+     * the run for one the app does not request. Location is no longer declared
+     * (see the note in AndroidManifest.xml), so it must not be listed here.
      */
     @get:Rule
     val permissionRule: GrantPermissionRule = GrantPermissionRule.grant(
         Manifest.permission.RECORD_AUDIO,
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION,
     )
 
     @Test
