@@ -1,5 +1,8 @@
 package radio.ks3ckc.cwaf.ui.cw
 
+import com.k1af.ft8af.database.DatabaseOpr
+import com.k1af.ft8af.database.OnAfterQueryConfig
+
 /**
  * Config-table key for the CW operator's callsign.
  *
@@ -30,10 +33,9 @@ interface CallsignStore {
  * [CW_CALLSIGN_CONFIG_KEY]. Nothing else is read or written — in particular not
  * `GeneralVariables.myCallsign` (see [CW_CALLSIGN_CONFIG_KEY]).
  *
- * [readConfig] and [writeConfig] are the database calls; the app passes
- * `databaseOpr.getConfigByKey` / `databaseOpr.writeConfig`, both of which run
- * off the main thread. They are injected so this class can be unit-tested
- * without a database.
+ * [readConfig] and [writeConfig] are the database calls, injected so this class
+ * can be unit-tested without a database; the app builds it with
+ * [configCallsignStore].
  */
 class ConfigCallsignStore(
     private val readConfig: (key: String, onValue: (String?) -> Unit) -> Unit,
@@ -48,3 +50,22 @@ class ConfigCallsignStore(
         writeConfig(CW_CALLSIGN_CONFIG_KEY, callsign)
     }
 }
+
+/**
+ * The app's [CallsignStore]: the config table of [databaseOpr]. Both the read
+ * and the write are the chassis' async tasks, so neither blocks the main
+ * thread; a row that does not exist yet reads back as "".
+ */
+fun configCallsignStore(databaseOpr: DatabaseOpr): CallsignStore = ConfigCallsignStore(
+    readConfig = { key, onValue ->
+        databaseOpr.getConfigByKey(
+            key,
+            object : OnAfterQueryConfig {
+                override fun doOnBeforeQueryConfig(keyName: String?) = Unit
+
+                override fun doOnAfterQueryConfig(keyName: String?, value: String?) = onValue(value)
+            },
+        )
+    },
+    writeConfig = { key, value -> databaseOpr.writeConfig(key, value, null) },
+)
