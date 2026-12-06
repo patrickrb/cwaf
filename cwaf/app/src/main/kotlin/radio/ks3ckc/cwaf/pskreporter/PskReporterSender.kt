@@ -25,6 +25,10 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * Public API:
  * - [enqueue] — called from afterDecode() on every decode cycle
  * - [start] / [stop] — lifecycle control (called when recording starts/stops)
+ *
+ * Upload is switched off for this build by [PSK_REPORTER_UPLOAD_SUPPORTED].
+ * [start], [enqueue] and [flush] each check that switch before anything else,
+ * so no timer runs, no spot is queued and no datagram is sent.
  */
 object PskReporterSender {
     private const val TAG = "PskReporterSender"
@@ -111,6 +115,7 @@ object PskReporterSender {
     internal var sendDatagram: (ByteArray) -> Unit = { data -> sendUdp(data) }
 
     fun start() {
+        if (!pskReporterSenderMayRun(PSK_REPORTER_UPLOAD_SUPPORTED)) return
         if (scope != null) return
         log("start")
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -141,8 +146,14 @@ object PskReporterSender {
      * Filters out invalid/self/free-text messages and deduplicates.
      */
     fun enqueue(messages: List<Ft8Message>) {
-        if (!GeneralVariables.enablePskReporter) return
-        if (GeneralVariables.myCallsign.isNullOrEmpty()) return
+        if (!pskReporterUploadAllowed(
+                PSK_REPORTER_UPLOAD_SUPPORTED,
+                GeneralVariables.enablePskReporter,
+                GeneralVariables.myCallsign,
+            )
+        ) {
+            return
+        }
 
         val now = System.currentTimeMillis()
         var added = 0
@@ -200,6 +211,12 @@ object PskReporterSender {
 
     @VisibleForTesting
     internal suspend fun flush() {
+        // Last line of defence: in a build without upload nothing is sent, even
+        // if a spot had somehow been queued.
+        if (!pskReporterSenderMayRun(PSK_REPORTER_UPLOAD_SUPPORTED)) {
+            spotQueue.clear()
+            return
+        }
         val spots = mutableListOf<SpotRecord>()
         while (true) {
             val s = spotQueue.poll() ?: break
@@ -530,6 +547,20 @@ object PskReporterSender {
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** Spots waiting for the next [flush]. */
+    @VisibleForTesting
+    internal val pendingSpotCount: Int get() = spotQueue.size
+
+    /** True once [start] has launched the periodic send job. */
+    @VisibleForTesting
+    internal val isRunning: Boolean get() = scope != null
+
+    /** For testing: put a spot straight on the queue, bypassing [enqueue]'s gates. */
+    @VisibleForTesting
+    internal fun queueSpotForTests(spot: SpotRecord) {
+        spotQueue.add(spot)
     }
 
     /** Reset all state for testing. */
