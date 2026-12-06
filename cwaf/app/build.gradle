@@ -54,8 +54,18 @@ android {
         // that historical max with margin. If the workflow is ever split/renamed
         // again (resetting the counter), bump this offset past the last
         // published versionCode once more.
+        //
+        // -PVERSION_CODE_OVERRIDE=<int> wins over both when passed. It is for
+        // manual Play uploads from a dev machine: the local fallback is already
+        // used on Play, and Play only accepts a versionCode higher than the last
+        // one uploaded. Without the property nothing changes.
         def ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")
-        versionCode ciRunNumber ? (ciRunNumber.toInteger() + 1000) : 11
+        def versionCodeOverride = project.findProperty('VERSION_CODE_OVERRIDE')?.toString()?.trim()
+        if (versionCodeOverride) {
+            versionCode versionCodeOverride.toInteger()
+        } else {
+            versionCode ciRunNumber ? (ciRunNumber.toInteger() + 1000) : 11
+        }
         // CI passes -PVERSION_NAME_OVERRIDE derived from the git tag (v1.1.0 ->
         // "1.1.0", dev-42 -> "1.1.0-dev.42"). Local builds use the fallback.
         def ciVersionName = project.findProperty('VERSION_NAME_OVERRIDE')
@@ -203,13 +213,6 @@ dependencies {
     implementation 'androidx.navigation:navigation-compose:2.8.9'
     implementation 'androidx.compose.runtime:runtime-livedata'
     debugImplementation 'androidx.compose.ui:ui-tooling'
-
-    // Android Auto (phone projection): surface-based map + status screen.
-    implementation 'androidx.car.app:app:1.7.0'
-    // DEBUG-ONLY: lets the same CarAppService render on an Android Automotive OS
-    // emulator (CarAppActivity host) so the car map can be tested without a phone
-    // + DHU. Never ships in release. Paired with src/debug/AndroidManifest.xml.
-    debugImplementation 'androidx.car.app:app-automotive:1.7.0'
 
     // Image loading for QRZ profile avatars
     implementation 'io.coil-kt:coil-compose:2.6.0'

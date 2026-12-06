@@ -3,53 +3,34 @@
 **CWAF**
 Last updated: December 5, 2026
 
-## Overview
+The full policy is published at [cwaf.app/privacy](https://cwaf.app/privacy). This file is a summary for people reading the source.
 
-CWAF is an open-source amateur radio application. Your privacy is important to us. This policy explains what data the app collects, how it is used, and what choices you have.
+## What the app does with your data
 
-## Data Collection
+- **No accounts, ads or analytics.** CWAF has no sign-in, no advertising SDKs, no analytics SDKs and no crash-reporting SDKs. We do not receive any data from the app.
+- **Microphone.** Audio from the phone's microphone or a connected audio interface is processed in memory on your device to decode Morse code and draw the waterfall. It is not recorded or uploaded.
+- **Location.** The app declares no location permission. It does not request or use your location.
+- **Callsign.** The callsign you enter in Settings is saved in the app's local settings database. It goes out on the air inside the CW you choose to transmit. The app does not send it to us or to any online service.
+- **Contact log.** Contacts you log are held in memory for the current session and are cleared when the app closes.
 
-CWAF does **not** collect, transmit, or sell personal information to third parties for advertising or analytics purposes. The app contains no ads, no tracking SDKs, and no telemetry.
+## Network
 
-### Data You Provide
+- At launch the app sends one NTP time request to `time.windows.com` to measure your clock's offset.
+- The radio code CWAF shares with its sibling apps includes PSK Reporter, QRZ.com, Cloudlog / Wavelog and Parks on the Air integrations. PSK Reporter upload is switched off in code in this app. The others need credentials, and CWAF has no screen to enter them, so nothing is sent.
+- The shared radio code starts a small web server on port 7050 while the app is open. It has no password. Other devices on the same network can load pages built from the app's local database, which includes your callsign. Nothing is sent to the internet. On a network you do not trust, close CWAF when you are not using it.
 
-- **Operator identity**: Your callsign and Maidenhead grid square, entered in Settings. This information is stored locally on your device and is only transmitted over the air as part of normal CW radio operation.
-- **QSO logs**: Contact records are stored in a local database on your device.
+## Children
 
-### Data Shared with Third-Party Services
+CWAF is not directed at children under 13, and we do not knowingly collect personal information from anyone.
 
-If you choose to configure integrations, the app will transmit QSO data to the services you enable:
+## Open source
 
-- **Cloudlog / Wavelog** — self-hosted or cloud logging platforms
-- **QRZ.com** — online callsign and logbook database
-- **PSK Reporter** — propagation reporting network
+CWAF is open-source software under the MIT License. The source is at [github.com/patrickrb/cwaf](https://github.com/patrickrb/cwaf).
 
-These transmissions only occur when you explicitly configure and enable them. The data sent is limited to standard amateur radio contact information (callsigns, grids, signal reports, frequency, mode, and time). Each service is governed by its own privacy policy.
+## Changes
 
-### Location Data
-
-If you enable "Auto-update Grid (GPS)" in Settings, the app accesses your device's GPS to calculate your Maidenhead grid square. This location data is not transmitted to any server — it is only used locally to set your grid and calculate distances to other stations.
-
-## Data Storage
-
-All data is stored locally on your device in the app's private storage. No data is stored on external servers operated by CWAF.
-
-## Data Sharing
-
-CWAF does not share your data with any party except the third-party logging services listed above, and only when you explicitly configure them.
-
-## Children's Privacy
-
-CWAF does not knowingly collect information from children under 13. The app is intended for licensed amateur radio operators.
-
-## Open Source
-
-CWAF is open-source software licensed under the MIT License. You can review the complete source code at [github.com/patrickrb/cwaf](https://github.com/patrickrb/cwaf).
-
-## Changes to This Policy
-
-If this policy is updated, the revised version will be posted to this page with an updated date.
+If this policy changes, the updated version is posted at [cwaf.app/privacy](https://cwaf.app/privacy) with a new date, and this summary is updated to match.
 
 ## Contact
 
-If you have questions about this privacy policy, please open an issue on the [GitHub repository](https://github.com/patrickrb/cwaf/issues).
+Questions about privacy: open an issue on the [GitHub repository](https://github.com/patrickrb/cwaf/issues).
