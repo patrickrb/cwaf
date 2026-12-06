@@ -15,15 +15,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
+import com.k1af.ft8af.BuildConfig
 import radio.ks3ckc.cwaf.theme.Accent
 import radio.ks3ckc.cwaf.theme.Band20m
 import radio.ks3ckc.cwaf.theme.BgApp
@@ -121,8 +131,9 @@ fun MacrosScreen(state: CwAppState) {
 fun CwSettingsScreen(state: CwAppState) {
     val cfg = state.engine.config
     Column(Modifier.fillMaxSize().background(BgApp)) {
-        ScreenTitle("Settings", "${state.myCall} · CWAF 1.0")
+        ScreenTitle("Settings", settingsSubtitle(state.myCall, BuildConfig.VERSION_NAME))
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CallsignRow(state.myCall, onChange = state::updateMyCall)
             SettingRow("Radio & Audio", "Rig connection, keying, levels")
             SettingRow("Logging & Sync", "Cloudlog / Wavelog upload")
             val speed = if (cfg.farnsworthWpm < cfg.charWpm) "${cfg.charWpm}/${cfg.farnsworthWpm} WPM" else "${cfg.charWpm} WPM"
@@ -131,6 +142,53 @@ fun CwSettingsScreen(state: CwAppState) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("Settings sub-screens — coming next.", color = TextFaint, fontSize = 13.sp)
         }
+    }
+}
+
+/**
+ * The operator's own callsign: an editable field in the same card style as
+ * [SettingRow]. Every change goes straight to [onChange], which normalises and
+ * persists it, so there is no separate save step. The wording and warning
+ * colour come from [callsignStatus].
+ */
+@Composable
+private fun CallsignRow(callsign: String, onChange: (String) -> Unit) {
+    val status = callsignStatus(callsign)
+    val isSet = status == CallsignStatus.SET
+    val focusManager = LocalFocusManager.current
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BgSurface)
+            .border(1.dp, Border, RoundedCornerShape(12.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("My callsign", color = TextPrimary, fontSize = 14.sp)
+        val valueStyle = TextStyle(
+            color = Signal, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = GeistMonoFamily,
+        )
+        BasicTextField(
+            value = callsign,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = valueStyle,
+            cursorBrush = SolidColor(Signal),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BgApp)
+                .border(1.dp, if (isSet) Border else StatusWarn, RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            decorationBox = { field ->
+                Box {
+                    if (callsign.isEmpty()) Text("Not set", style = valueStyle, color = TextFaint)
+                    field()
+                }
+            },
+        )
+        Text(callsignHelp(status), color = if (isSet) TextMuted else StatusWarn, fontSize = 12.sp)
     }
 }
 

@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import radio.ks3ckc.cwaf.theme.Signal
 import radio.ks3ckc.cwaf.theme.SignalSoft
 import radio.ks3ckc.cwaf.theme.StatusBad
 import radio.ks3ckc.cwaf.theme.StatusConfirmed
+import radio.ks3ckc.cwaf.theme.StatusWarn
 import radio.ks3ckc.cwaf.theme.TextDim
 import radio.ks3ckc.cwaf.theme.TextFaint
 import radio.ks3ckc.cwaf.theme.TextMuted
@@ -181,6 +183,17 @@ fun OperateScreen(state: CwAppState) {
             }
         }
 
+        // No callsign, no over: TX stays blocked (and says why) until the
+        // operator sets one in Settings. STOP is never blocked.
+        val txAction = txButtonAction(txOn, state.myCall)
+        if (txAction == TxButtonAction.BLOCKED) {
+            Text(
+                SET_CALLSIGN_HINT,
+                color = StatusWarn, fontSize = 12.sp, textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            )
+        }
+
         // ---- Band bar + TX toggle ----
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
@@ -201,20 +214,29 @@ fun OperateScreen(state: CwAppState) {
             Box(
                 Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(BgSurface2)
                     .border(1.dp, Border, RoundedCornerShape(12.dp))
-                    .clickable { engine.injectLoopbackTest() }.padding(horizontal = 14.dp),
+                    .clickable { engine.injectLoopbackTest(loopbackTestText(state.myCall)) }
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("TEST", color = Signal, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            val txBlocked = txAction == TxButtonAction.BLOCKED
             Box(
                 Modifier.width(84.dp).height(44.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (txOn) StatusBad else Accent)
-                    .clickable {
-                        // TX keys the staged buffer (key → send → unkey);
-                        // STOP aborts an over in progress.
-                        if (txOn) engine.stopTx() else engine.transmit(state.txPreview)
-                    },
+                    .background(
+                        when (txAction) {
+                            TxButtonAction.STOP -> StatusBad
+                            TxButtonAction.SEND -> Accent
+                            TxButtonAction.BLOCKED -> BgSurface2
+                        },
+                    )
+                    // TX keys the staged buffer (key → send → unkey);
+                    // STOP aborts an over in progress.
+                    .clickable(enabled = !txBlocked) { state.pressTx(txOn) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (txOn) "STOP" else "TX", color = BgApp, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (txOn) "STOP" else "TX",
+                    color = if (txBlocked) TextFaint else BgApp, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                )
             }
         }
     }

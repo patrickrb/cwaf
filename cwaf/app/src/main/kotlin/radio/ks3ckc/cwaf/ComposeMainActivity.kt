@@ -178,6 +178,25 @@ class ComposeMainActivity : AppCompatActivity() {
                     )
                 }
                 androidx.compose.runtime.LaunchedEffect(Unit) { cwEngine.start() }
+                // The CW operator's callsign lives in the local config table under
+                // CWAF's own key — deliberately not GeneralVariables.myCallsign, so
+                // setting it cannot wake any inherited FT8 behaviour (see
+                // CW_CALLSIGN_CONFIG_KEY). Both calls run off the main thread.
+                val callsignStore = remember {
+                    radio.ks3ckc.cwaf.ui.cw.ConfigCallsignStore(
+                        readConfig = { key, onValue ->
+                            mainViewModel.databaseOpr.getConfigByKey(key, object : OnAfterQueryConfig {
+                                override fun doOnBeforeQueryConfig(keyName: String?) {}
+                                override fun doOnAfterQueryConfig(keyName: String?, value: String?) {
+                                    onValue(value)
+                                }
+                            })
+                        },
+                        writeConfig = { key, value ->
+                            mainViewModel.databaseOpr.writeConfig(key, value, null)
+                        },
+                    )
+                }
                 Crossfade(
                     targetState = showSplash,
                     animationSpec = tween(durationMillis = 360),
@@ -188,7 +207,7 @@ class ComposeMainActivity : AppCompatActivity() {
                             onSplashComplete = { showSplash = false }
                         )
                     } else {
-                        radio.ks3ckc.cwaf.ui.cw.CwafApp(cwEngine)
+                        radio.ks3ckc.cwaf.ui.cw.CwafApp(cwEngine, callsignStore)
                     }
                 }
 
