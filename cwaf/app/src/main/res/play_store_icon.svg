@@ -8,15 +8,15 @@
     </radialGradient>
     <!-- Background: amber center halo -->
     <radialGradient id="halo-grad" cx="54" cy="57" r="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFAF5E" stop-opacity="0.2"/>
-      <stop offset="0.7" stop-color="#FFAF5E" stop-opacity="0.039"/>
-      <stop offset="1" stop-color="#FFAF5E" stop-opacity="0"/>
+      <stop offset="0" stop-color="#FF4057" stop-opacity="0.2"/>
+      <stop offset="0.7" stop-color="#FF4057" stop-opacity="0.039"/>
+      <stop offset="1" stop-color="#FF4057" stop-opacity="0"/>
     </radialGradient>
     <!-- Foreground: center disc linear gradient -->
     <linearGradient id="disc-grad" x1="54" y1="50" x2="54" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFD7A0"/>
-      <stop offset="0.5" stop-color="#FFAF5E"/>
-      <stop offset="1" stop-color="#FF8A2C"/>
+      <stop offset="0" stop-color="#FFC9CF"/>
+      <stop offset="0.5" stop-color="#FF4057"/>
+      <stop offset="1" stop-color="#D4143A"/>
     </linearGradient>
     <!-- Circular adaptive-icon mask -->
     <clipPath id="circle-mask">
@@ -24,7 +24,7 @@
     </clipPath>
   </defs>
 
-  <g clip-path="url(#circle-mask)">
+  <g>
     <!-- ===== BACKGROUND LAYER ===== -->
     <rect x="0" y="0" width="108" height="108" fill="url(#bg-grad)"/>
     <circle cx="54" cy="57" r="38" fill="url(#halo-grad)"/>
@@ -35,21 +35,21 @@
     <circle cx="54" cy="57" r="21" fill="none" stroke="#A0B6DC" stroke-opacity="0.2" stroke-width="0.6"/>
 
     <!-- Signal arcs (top half, outer to inner) -->
-    <path d="M22,57 A32,32 0 0,1 86,57" fill="none" stroke="#FFAF5E" stroke-opacity="0.333" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M30,57 A24,24 0 0,1 78,57" fill="none" stroke="#FFAF5E" stroke-opacity="0.6" stroke-width="2.8" stroke-linecap="round"/>
-    <path d="M38,57 A16,16 0 0,1 70,57" fill="none" stroke="#FFC880" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M22,57 A32,32 0 0,1 86,57" fill="none" stroke="#FF4057" stroke-opacity="0.333" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M30,57 A24,24 0 0,1 78,57" fill="none" stroke="#FF4057" stroke-opacity="0.6" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M38,57 A16,16 0 0,1 70,57" fill="none" stroke="#FF6B7D" stroke-width="3.2" stroke-linecap="round"/>
 
     <!-- Center disc -->
     <circle cx="54" cy="57" r="7" fill="url(#disc-grad)"/>
     <!-- Disc rim -->
-    <circle cx="54" cy="57" r="7" fill="none" stroke="#FFE6BE" stroke-opacity="0.6" stroke-width="0.4"/>
+    <circle cx="54" cy="57" r="7" fill="none" stroke="#FFDCE0" stroke-opacity="0.6" stroke-width="0.4"/>
     <!-- Specular highlight -->
-    <ellipse cx="52" cy="54.5" rx="2.4" ry="1.6" fill="#FFF5DC" fill-opacity="0.627"/>
+    <ellipse cx="52" cy="54.5" rx="2.4" ry="1.6" fill="#FFF1F2" fill-opacity="0.627"/>
 
     <!-- Signal sparks -->
-    <circle cx="22" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.502"/>
-    <circle cx="86" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.502"/>
-    <circle cx="30" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.502"/>
-    <circle cx="78" cy="57" r="0.6" fill="#FFD7A0" fill-opacity="0.502"/>
+    <circle cx="22" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.502"/>
+    <circle cx="86" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.502"/>
+    <circle cx="30" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.502"/>
+    <circle cx="78" cy="57" r="0.6" fill="#FFC9CF" fill-opacity="0.502"/>
   </g>
 </svg>
