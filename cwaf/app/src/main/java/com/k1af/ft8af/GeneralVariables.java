@@ -440,6 +440,8 @@ public class GeneralVariables {
     public static int operatingMode = FT8Common.FT8_MODE;//Current operating mode (FT8Common.FT8_MODE / FT4_MODE); persisted as config "operatingMode".
     public static boolean autoCQAfterQSO = false;//Auto-CQ: keep calling CQ after each completed QSO (chain without re-tapping). Refreshes the TX watchdog per QSO and forces pure CQ (ignores Hunt).
     public static int civAddress = 0xa4;//CI-V address
+    public static String civAddressStored = null;//Raw "civ" config text as loaded (null = no row); lets the CI-V repair see whether the stored form is canonical hex.
+    public static boolean civAddressFormatKnown = false;//True when config "civFormat=hex" was present: the stored civ value is trusted verbatim, no model reconciliation.
     public static int baudRate = 19200;//Baud rate
     /**
      * The dial frequency a fresh install starts on, until the operator picks a band

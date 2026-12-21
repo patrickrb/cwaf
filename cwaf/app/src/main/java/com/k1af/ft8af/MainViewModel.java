@@ -86,6 +86,7 @@ import com.k1af.ft8af.rigs.BaseRig;
 import com.k1af.ft8af.rigs.BaseRigOperation;
 import com.k1af.ft8af.rigs.CatConnectionState;
 import com.k1af.ft8af.rigs.CatLiveness;
+import com.k1af.ft8af.rigs.CivAddressConfig;
 import com.k1af.ft8af.rigs.DiscoveryTX500Rig;
 import com.k1af.ft8af.rigs.ElecraftRig;
 import com.k1af.ft8af.rigs.Flex6000Rig;
@@ -1550,12 +1551,72 @@ public class MainViewModel extends ViewModel {
     /**
      * Create different rig models based on the instruction set
      */
+    /**
+     * One-time repair for a CI-V address the settings rig picker persisted in decimal
+     * (ported from FT8AF, its issue #753). {@link com.k1af.ft8af.database.DatabaseOpr}
+     * already un-mangles the unambiguous (three-digit) cases at load. The two-digit ones
+     * ("88" for an IC-706's 0x58) are ambiguous: the same text is what a deliberate 0x88
+     * override written by a hex field looks like, so they are never rewritten. Instead,
+     * when the value's provenance is unknown ({@link CivAddressConfig#FORMAT_KEY} absent)
+     * and it is the model's decimal twin, the user is told once to re-select the rig if it
+     * uses the default; the picker then stores hex with the marker. Whenever the marker is
+     * missing or the stored text isn't canonical hex, the value is written back canonically
+     * together with the marker, so the repair (and the hint) really is one-time.
+     */
+    private void repairCivAddressAgainstModel() {
+        if (GeneralVariables.instructionSet != InstructionSet.ICOM
+                && GeneralVariables.instructionSet != InstructionSet.ICOM_756) {
+            return;
+        }
+        try {
+            android.content.Context ctx = GeneralVariables.getMainContext();
+            if (ctx == null) return;
+            RigNameList.RigName model = RigNameList.getInstance(ctx)
+                    .getRigNameByIndex(GeneralVariables.modelNo);
+            int before = GeneralVariables.civAddress;
+            CivAddressConfig.Repair plan = CivAddressConfig.planRepair(
+                    GeneralVariables.civAddressStored, GeneralVariables.civAddressFormatKnown,
+                    before, model.address);
+            if (plan.address != before) {
+                GeneralVariables.civAddress = plan.address;
+                GeneralVariables.fileLog(String.format(java.util.Locale.US,
+                        "CIV: repaired stored address 0x%02X -> 0x%02X (model %s)",
+                        before, plan.address, model.modelName));
+            }
+            if (plan.ambiguous) {
+                String hint = String.format(java.util.Locale.US,
+                        getStringFromResource(R.string.civ_address_ambiguous_hint),
+                        plan.address, model.modelName, model.address);
+                GeneralVariables.fileLog(String.format(java.util.Locale.US,
+                        "CIV: stored address 0x%02X is the decimal twin of model %s (0x%02X); "
+                                + "kept as-is, user hinted to re-select the rig",
+                        plan.address, model.modelName, model.address));
+                ToastMessage.show(hint);
+            }
+            if (plan.writeBack && databaseOpr != null) {
+                String encoded = CivAddressConfig.encode(plan.address);
+                databaseOpr.writeConfig("civ", encoded, null);
+                databaseOpr.writeConfig(CivAddressConfig.FORMAT_KEY,
+                        CivAddressConfig.FORMAT_HEX, null);
+                GeneralVariables.civAddressStored = encoded;
+                GeneralVariables.civAddressFormatKnown = true;
+                GeneralVariables.fileLog(String.format(java.util.Locale.US,
+                        "CIV: stored address canonicalized to \"%s\" (+%s=%s)",
+                        encoded, CivAddressConfig.FORMAT_KEY, CivAddressConfig.FORMAT_HEX));
+            }
+        } catch (Exception e) {
+            GeneralVariables.fileLog("CIV: repair skipped: " + e.getMessage());
+        }
+    }
+
     private void connectRig() {
 
         if (baseRig != null) {
             baseRig.onDisconnecting();
         }
         baseRig = null;
+        // Settle the saved CI-V address before any rig object is built with it.
+        repairCivAddressAgainstModel();
         //determine the rig type: ICOM, YAESU 2, YAESU 3
         switch (GeneralVariables.instructionSet) {
             case InstructionSet.ICOM:
