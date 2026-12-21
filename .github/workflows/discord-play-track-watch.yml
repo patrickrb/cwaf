@@ -5,6 +5,11 @@ name: Discord — Play track watch
 # a fresh internal upload. Google Play has no webhooks for this, so we poll every 10
 # minutes. Previous state is stored as tracks.json on an orphan branch `state/play-tracks`
 # so we can diff across runs.
+#
+# It needs two secrets, PLAY_SERVICE_ACCOUNT_JSON and DISCORD_WEBHOOK_URL. While
+# either is missing every step is skipped, so the schedule does not fail six
+# times an hour on a repo that uploads to Play by hand. Mind that adding
+# PLAY_SERVICE_ACCOUNT_JSON also switches on the Play publish in android.yml.
 
 on:
   schedule:
@@ -21,19 +26,31 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
+    env:
+      # The `secrets` context can't be read from a step-level `if:`, so expose
+      # whether both secrets exist as a plain true/false here.
+      WATCH_CONFIGURED: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' && secrets.DISCORD_WEBHOOK_URL != '' }}
     steps:
+      - name: Skip, not configured
+        if: env.WATCH_CONFIGURED != 'true'
+        run: echo "::notice::PLAY_SERVICE_ACCOUNT_JSON and DISCORD_WEBHOOK_URL are not both set; nothing to watch."
+
       - name: Checkout repo (for the script)
+        if: env.WATCH_CONFIGURED == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: env.WATCH_CONFIGURED == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
       - name: Install deps
+        if: env.WATCH_CONFIGURED == 'true'
         run: pip install --quiet google-auth requests
 
       - name: Restore state branch
+        if: env.WATCH_CONFIGURED == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -56,13 +73,15 @@ jobs:
           fi
 
       - name: Watch + notify
+        if: env.WATCH_CONFIGURED == 'true'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          PACKAGE_NAME: radio.ks3ckc.ft8af
+          PACKAGE_NAME: radio.ks3ckc.cwaf
         run: python .github/scripts/play_track_watch.py state/tracks.json
 
       - name: Push updated state
+        if: env.WATCH_CONFIGURED == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
