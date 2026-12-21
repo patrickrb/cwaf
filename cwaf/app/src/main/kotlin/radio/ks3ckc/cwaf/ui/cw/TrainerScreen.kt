@@ -171,17 +171,11 @@ private fun morseOf(text: String): String =
         word.map { ch -> Morse.encode(ch) ?: "·" }.joinToString(" ")
     }
 
-private fun setChar(state: CwAppState, delta: Int) {
-    val cur = state.engine.config
-    val wpm = (cur.charWpm + delta).coerceIn(5, 60)
-    state.engine.applyConfig(cur.copy(charWpm = wpm, farnsworthWpm = cur.farnsworthWpm.coerceAtMost(wpm)))
-}
+// Both go through CwAppState.updateMode, so a speed set here is saved and is
+// the speed Operate keys at — the Trainer and the rig share one CW setting.
+private fun setChar(state: CwAppState, delta: Int) = state.updateMode { it.withSpeed(it.charWpm + delta) }
 
-private fun setFarns(state: CwAppState, delta: Int) {
-    val cur = state.engine.config
-    val fw = (cur.farnsworthWpm + delta).coerceIn(5, cur.charWpm)
-    state.engine.applyConfig(cur.copy(farnsworthWpm = fw))
-}
+private fun setFarns(state: CwAppState, delta: Int) = state.updateMode { it.copy(farnsworthWpm = it.farnsworthWpm + delta) }
 
 @Composable
 private fun Card(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {

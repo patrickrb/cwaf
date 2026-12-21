@@ -56,8 +56,15 @@ class ConfigCallsignStore(
  * and the write are the chassis' async tasks, so neither blocks the main
  * thread; a row that does not exist yet reads back as "".
  */
-fun configCallsignStore(databaseOpr: DatabaseOpr): CallsignStore = ConfigCallsignStore(
-    readConfig = { key, onValue ->
+fun configCallsignStore(databaseOpr: DatabaseOpr): CallsignStore =
+    ConfigCallsignStore(configReader(databaseOpr), configWriter(databaseOpr))
+
+/**
+ * Read one value from [databaseOpr]'s config table, as the chassis' async task:
+ * the answer arrives later, off the main thread. Shared by the CW stores.
+ */
+internal fun configReader(databaseOpr: DatabaseOpr): (key: String, onValue: (String?) -> Unit) -> Unit =
+    { key, onValue ->
         databaseOpr.getConfigByKey(
             key,
             object : OnAfterQueryConfig {
@@ -66,6 +73,8 @@ fun configCallsignStore(databaseOpr: DatabaseOpr): CallsignStore = ConfigCallsig
                 override fun doOnAfterQueryConfig(keyName: String?, value: String?) = onValue(value)
             },
         )
-    },
-    writeConfig = { key, value -> databaseOpr.writeConfig(key, value, null) },
-)
+    }
+
+/** Write one value to [databaseOpr]'s config table, as the chassis' async task. */
+internal fun configWriter(databaseOpr: DatabaseOpr): (key: String, value: String) -> Unit =
+    { key, value -> databaseOpr.writeConfig(key, value, null) }

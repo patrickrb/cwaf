@@ -185,6 +185,10 @@ class ComposeMainActivity : AppCompatActivity() {
                 val callsignStore = remember {
                     radio.ks3ckc.cwaf.ui.cw.configCallsignStore(mainViewModel.databaseOpr)
                 }
+                // Speed, Farnsworth, tone and squelch, saved in the same table.
+                val cwPrefsStore = remember {
+                    radio.ks3ckc.cwaf.ui.cw.configCwPrefsStore(mainViewModel.databaseOpr)
+                }
                 Crossfade(
                     targetState = showSplash,
                     animationSpec = tween(durationMillis = 360),
@@ -195,7 +199,7 @@ class ComposeMainActivity : AppCompatActivity() {
                             onSplashComplete = { showSplash = false }
                         )
                     } else {
-                        radio.ks3ckc.cwaf.ui.cw.CwafApp(cwEngine, callsignStore)
+                        radio.ks3ckc.cwaf.ui.cw.CwafApp(cwEngine, callsignStore, cwPrefsStore, mainViewModel)
                     }
                 }
 

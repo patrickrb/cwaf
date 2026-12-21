@@ -441,7 +441,14 @@ public class GeneralVariables {
     public static boolean autoCQAfterQSO = false;//Auto-CQ: keep calling CQ after each completed QSO (chain without re-tapping). Refreshes the TX watchdog per QSO and forces pure CQ (ignores Hunt).
     public static int civAddress = 0xa4;//CI-V address
     public static int baudRate = 19200;//Baud rate
-    public static long band = 14074000;//Carrier frequency band
+    /**
+     * The dial frequency a fresh install starts on, until the operator picks a band
+     * or the rig reports one: 14.060 MHz, the 20m CW QRP calling frequency. The
+     * FT8AF chassis this was forked from started on FT8's 14.074 MHz, which is the
+     * wrong place to put a CW app or to tune a CW operator's rig to.
+     */
+    public static final long DEFAULT_BAND = 14060000L;
+    public static long band = DEFAULT_BAND;//Carrier frequency band
     public static int serialDataBits = 8;//Default is 8
     public static int serialParity = 0;//UsbSerialPort.PARITY_NONE, default is 0 (none)
     public static int serialStopBits = 1;//Stop bits mapping: 1=1, 2=3, 3=1.5

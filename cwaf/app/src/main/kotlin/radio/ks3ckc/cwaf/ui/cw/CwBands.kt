@@ -1,0 +1,187 @@
+package radio.ks3ckc.cwaf.ui.cw
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.Observer
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.k1af.ft8af.GeneralVariables
+import com.k1af.ft8af.MainViewModel
+import com.k1af.ft8af.database.OperationBand
+import com.k1af.ft8af.rigs.BaseRigOperation
+import radio.ks3ckc.cwaf.theme.BgSurface2
+import radio.ks3ckc.cwaf.theme.Border
+import radio.ks3ckc.cwaf.theme.GeistMonoFamily
+import radio.ks3ckc.cwaf.theme.Signal
+import radio.ks3ckc.cwaf.theme.SignalSoft
+import radio.ks3ckc.cwaf.theme.TextMuted
+import radio.ks3ckc.cwaf.theme.TextPrimary
+import radio.ks3ckc.cwaf.ui.components.FT8AFBottomSheet
+import radio.ks3ckc.cwaf.ui.components.formatMhz
+import radio.ks3ckc.cwaf.ui.components.selectBandIndex
+
+/** One amateur band and the dial frequency the band picker tunes to on it. */
+internal data class CwBand(val name: String, val dialHz: Long)
+
+/**
+ * The bands the picker offers, each with a dial frequency to start on: the
+ * band's CW QRP centre of activity in the IARU Region 1 HF band plan (6m: the
+ * CW calling frequency). They are places to start listening, not a band plan —
+ * the operator tunes from there with the rig's VFO, and the app follows the
+ * dial when rig control is connected.
+ *
+ * These are dial frequencies in the chassis' sense: the rig is put in USB, the
+ * waterfall shows the 3 kHz above the dial, and a keyed tone goes out at dial +
+ * tone. So a pick puts the dial on the listed frequency, not the transmitted
+ * signal.
+ *
+ * The chassis' own band list (assets/bands.txt) holds FT8 dial frequencies, so
+ * it is not what a CW picker should offer. A fresh install starts on the 20m
+ * entry: it is `GeneralVariables.DEFAULT_BAND`, and a unit test holds the two
+ * together.
+ */
+internal val CW_BANDS: List<CwBand> = listOf(
+    CwBand("160m", 1_836_000),
+    CwBand("80m", 3_560_000),
+    CwBand("40m", 7_030_000),
+    CwBand("30m", 10_116_000),
+    CwBand("20m", 14_060_000),
+    CwBand("17m", 18_086_000),
+    CwBand("15m", 21_060_000),
+    CwBand("12m", 24_906_000),
+    CwBand("10m", 28_060_000),
+    CwBand("6m", 50_090_000),
+)
+
+/** The chassis' name for the band [dialHz] is in, e.g. "20m". */
+internal fun bandNameOf(dialHz: Long): String = BaseRigOperation.getMeterFromFreq(dialHz)
+
+/** The Operate screen's band readout, e.g. "14.060 MHz · 20m". */
+internal fun cwBandLabel(dialHz: Long): String = "${formatMhz(dialHz)} MHz · ${bandNameOf(dialHz)}"
+
+/** The picker entry for the band [dialHz] is in, or null when it is on none of them. */
+internal fun cwBandOf(dialHz: Long): CwBand? {
+    val name = bandNameOf(dialHz)
+    return CW_BANDS.firstOrNull { it.name == name }
+}
+
+/**
+ * Tune to [band] through the chassis' own band-change path, so everything a
+ * band change means there happens here too: the frequency is saved, observers
+ * are told, and the rig is retuned when rig control (CAT / RTS / DTR) is on.
+ * [OperationBand.getIndexByFreq] adds the frequency to the chassis' list when
+ * it is not already on it.
+ */
+internal fun selectCwBand(mainViewModel: MainViewModel, context: Context, band: CwBand) {
+    selectBandIndex(mainViewModel, context, OperationBand.getIndexByFreq(band.dialHz))
+}
+
+/**
+ * The current dial frequency in Hz, as observable state. It lives in the
+ * chassis (`GeneralVariables.band`), which announces every change — a pick in
+ * [CwBandSheet], or the rig's VFO when rig control is connected — on
+ * `mutableBandChange`. That LiveData carries a band-list index, which can
+ * repeat while the frequency moves, so the frequency is re-read on every
+ * announcement instead of keying off the announced value.
+ *
+ * One change is not announced there: at startup the saved band is read from
+ * the database on a background thread and written straight into
+ * `GeneralVariables.band`. [configLoaded] is the chassis' signal that that read
+ * has finished (`MainViewModel.mutableConfigLoaded`); pass it so a screen that
+ * drew first does not keep showing the default.
+ */
+@Composable
+internal fun rememberDialHz(configLoaded: LiveData<Boolean>? = null): Long {
+    var dialHz by remember { mutableLongStateOf(GeneralVariables.band) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, configLoaded) {
+        val reread = Observer<Any?> { dialHz = GeneralVariables.band }
+        GeneralVariables.mutableBandChange.observe(owner, reread)
+        configLoaded?.observe(owner, reread)
+        // Catch a change made between the first read above and the observers attaching.
+        dialHz = GeneralVariables.band
+        onDispose {
+            GeneralVariables.mutableBandChange.removeObserver(reread)
+            configLoaded?.removeObserver(reread)
+        }
+    }
+    return dialHz
+}
+
+/**
+ * Band picker: one tile per entry in [CW_BANDS], the band [currentDialHz] is in
+ * highlighted. Fills its parent (scrim + bottom sheet), so it is hosted by
+ * [CwafApp] above the whole screen rather than inside Operate.
+ */
+@Composable
+internal fun CwBandSheet(
+    visible: Boolean,
+    currentDialHz: Long,
+    onDismiss: () -> Unit,
+    onSelect: (CwBand) -> Unit,
+) {
+    FT8AFBottomSheet(visible = visible, onDismiss = onDismiss) {
+        val current = cwBandOf(currentDialHz)
+        Column(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "BAND", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                fontFamily = GeistMonoFamily, modifier = Modifier.padding(bottom = 4.dp),
+            )
+            CW_BANDS.chunked(BAND_TILES_PER_ROW).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { band ->
+                        val selected = band == current
+                        Column(
+                            Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) SignalSoft else BgSurface2)
+                                .border(1.dp, if (selected) Signal else Border, RoundedCornerShape(10.dp))
+                                .clickable { onSelect(band) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                band.name, color = if (selected) Signal else TextPrimary,
+                                fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = GeistMonoFamily,
+                            )
+                            Text(formatMhz(band.dialHz), color = TextMuted, fontSize = 10.sp, fontFamily = GeistMonoFamily)
+                        }
+                    }
+                }
+            }
+            Text(
+                "Each band opens with the dial on its CW QRP frequency; the waterfall shows the " +
+                    "3 kHz above it. With rig control connected the rig follows (in USB), and the " +
+                    "readout tracks the VFO as you tune. Without it, this sets the band your QSOs " +
+                    "are logged on.",
+                color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+private const val BAND_TILES_PER_ROW = 5
