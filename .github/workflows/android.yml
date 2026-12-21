@@ -2,18 +2,19 @@ name: Android CI & Release
 
 # Android pipeline for the cwaf/ app: unit tests + coverage, instrumented
 # emulator tests, static analysis (lint/detekt/ktlint), and the signed
-# APK/AAB build + GitHub Release + Play publish (internal track on staging,
-# production track on main / android-v* tags — see the Release lifecycle below).
+# APK/AAB build + GitHub Release with the APK attached (+ Play publish when a
+# service account is configured — see the Release lifecycle below).
 #
 # Release lifecycle (see docs/release-pipeline.md):
 #   PR to dev/staging/main -> build-only (unsigned), tests
-#   push to dev            -> build-only sanity, NO release (dev builds never
-#                             reach the Releases page)
+#   push to main / dev     -> build-only sanity, NO release
 #   push to staging        -> android-dev.<run#> PRERELEASE + Play internal
-#   push to main           -> android-v<auto-bump> release + Play production
-#   android-v* tag push    -> release + Play production
-# Feature work lands on dev; the dev build is cut only when dev -> staging
-# merges, and production only when staging -> main merges.
+#   android-v* tag push    -> GitHub Release with the signed APK attached
+#                             (+ Play production)
+# A release is cut deliberately, by pushing an android-v<version> tag. A push
+# to main is NOT a release here: CWAF work items PR straight into main (see
+# CLAUDE.md), so the FT8AF template's "auto-bump a version on every main push"
+# lane would publish every merged PR. It was removed for that reason.
 #
 # PATH-FILTERED: on pull requests and dev pushes this whole pipeline only runs
 # when Android-relevant files change (cwaf/** — which includes the shared
@@ -37,16 +38,17 @@ permissions:
 # Google Play allows only one active "edit" per app, so two release builds
 # publishing at once make the second fail with "This edit has expired, please
 # create a new Edit." Serialize the release-publishing runs (pushes to
-# staging/main and android-v* tags) into a single queue so they never overlap on
+# staging and android-v* tags) into a single queue so they never overlap on
 # the Play API. cancel-in-progress is false so an in-flight publish finishes
-# rather than being killed mid-upload. Other runs (PRs, dev pushes) get a unique
-# group keyed to run id, so they never queue and CI stays fast.
+# rather than being killed mid-upload. Other runs (PRs, main/dev pushes) get a
+# unique group keyed to run id, so they never queue and CI stays fast. Keep
+# non-release runs OUT of this group: a group holds only one pending run, so a
+# queued main push would silently cancel a release that is waiting its turn.
 concurrency:
   group: >-
     ${{
       (github.event_name == 'push'
-        && (github.ref == 'refs/heads/main'
-          || github.ref == 'refs/heads/staging'
+        && (github.ref == 'refs/heads/staging'
           || startsWith(github.ref, 'refs/tags/android-v')))
       && 'play-publish'
       || format('build-{0}', github.run_id)
@@ -354,6 +356,10 @@ jobs:
     # failure/cancel.
     if: ${{ always() && needs.detect.outputs.run == 'true' && needs.test.result != 'failure' && needs.test.result != 'cancelled' }}
     runs-on: ubuntu-latest
+    env:
+      # The `secrets` context can't be read from a step-level `if:`, so expose
+      # whether the Play service account exists as a plain true/false here.
+      HAS_PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
 
     steps:
       - name: Checkout repository
@@ -368,42 +374,16 @@ jobs:
         id: tag
         run: |
           set -euo pipefail
-          # Release lanes (everything else — dev push, PRs — is build-only):
+          # Release lanes (everything else — main/dev push, PRs — is build-only):
           #   android-v* tag push -> production release, Play production
-          #   push to main        -> auto-bumped android-v* tag, Play production
           #   push to staging     -> android-dev.<run#> tag, PRERELEASE, Play internal
-          # The dev build is cut on staging, NOT on dev: dev pushes never reach
-          # this release path. The android- prefix keeps these tags separate from
-          # the desktop-v* lane on the Releases page (issue: per-platform tags).
-          # Bumps seed from a legacy bare v* tag when no android-v* exists yet so
-          # the version sequence stays continuous with pre-split releases.
+          # A push to main is NOT a release (see the header): the version is the
+          # one in the tag you push, never an auto-bump. The android- prefix
+          # keeps these tags separate from the desktop-v* lane on the Releases
+          # page (issue: per-platform tags).
           if [[ "${GITHUB_REF}" == refs/tags/android-v* ]]; then
             echo "release_tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "version_name=${GITHUB_REF_NAME#android-v}" >> "$GITHUB_OUTPUT"
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
-            echo "play_track=production" >> "$GITHUB_OUTPUT"
-          elif [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
-            # Auto-bump the last component from the latest android-v* tag (or a
-            # legacy v* tag for continuity), e.g. android-v1.2 -> android-v1.3.
-            latest=$(git tag --list 'android-v*' --sort=-v:refname | head -n1)
-            base="${latest#android-v}"
-            if [[ -z "$base" ]]; then
-              legacy=$(git tag --list 'v*' --sort=-v:refname | head -n1)
-              base="${legacy#v}"
-            fi
-            if [[ -z "$base" ]]; then
-              new_ver="0.1"
-            else
-              IFS='.' read -ra parts <<< "$base"
-              last_idx=$((${#parts[@]} - 1))
-              parts[$last_idx]=$((parts[$last_idx] + 1))
-              new_ver="$(IFS=.; echo "${parts[*]}")"
-            fi
-            new_tag="android-v$new_ver"
-            echo "Latest android tag: ${latest:-<none>} -> new tag: $new_tag"
-            echo "release_tag=$new_tag" >> "$GITHUB_OUTPUT"
-            echo "version_name=$new_ver" >> "$GITHUB_OUTPUT"
             echo "should_release=true" >> "$GITHUB_OUTPUT"
             echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
             echo "play_track=production" >> "$GITHUB_OUTPUT"
@@ -428,7 +408,7 @@ jobs:
             echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
             echo "play_track=internal" >> "$GITHUB_OUTPUT"
           else
-            # dev push, PR, or other branch — build only, no release
+            # main/dev push, PR, or other branch — build only, no release
             echo "release_tag=" >> "$GITHUB_OUTPUT"
             echo "version_name=" >> "$GITHUB_OUTPUT"
             echo "should_release=false" >> "$GITHUB_OUTPUT"
@@ -494,6 +474,14 @@ jobs:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
+          # Stop here with a readable message when the signing secrets are
+          # missing. An empty secret would otherwise decode to an empty keystore
+          # and fail deep inside Gradle — and a release must never fall back to
+          # publishing an unsigned (uninstallable) APK.
+          if [[ -z "$RELEASE_KEYSTORE_BASE64" ]]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 is not set. A release build needs the repo secrets RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD (see docs/release-pipeline.md)."
+            exit 1
+          fi
           echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
@@ -540,7 +528,8 @@ jobs:
             ls -la >&2
             exit 1
           fi
-          mv "$src" "FT8AF-${{ steps.tag.outputs.release_tag }}.apk"
+          # Named for the version, e.g. android-v1.2.0 -> CWAF-1.2.0.apk.
+          mv "$src" "CWAF-${{ steps.tag.outputs.version_name }}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
@@ -576,7 +565,10 @@ jobs:
           # releases got tagged on main's HEAD and sorted under its old date on
           # the Releases page.
           target_commitish: ${{ github.sha }}
-          files: cwaf/app/build/outputs/apk/release/FT8AF-*.apk
+          files: cwaf/app/build/outputs/apk/release/CWAF-*.apk
+          # A release without its APK is the one outcome this step must not
+          # produce quietly.
+          fail_on_unmatched_files: true
           generate_release_notes: true
           # android-dev.* releases are flagged as prerelease so they sort under
           # the latest android-v* and don't get picked up by downstream tooling
@@ -600,9 +592,15 @@ jobs:
       # the dev→main PR. So continue-on-error here (mirroring the Codecov upload
       # above) and surface a warning in the next step instead. A genuinely
       # broken build fails earlier, in "Build APK & AAB".
+      #
+      # Skipped entirely while the repo has no PLAY_SERVICE_ACCOUNT_JSON secret
+      # (Play uploads are then done by hand), so a release run stays free of a
+      # guaranteed-to-fail step and its warning. ADDING that secret turns this
+      # on: an android-v* tag then publishes straight to the Play production
+      # track.
       - name: Publish AAB to Play
         id: play_publish
-        if: steps.tag.outputs.should_release == 'true'
+        if: steps.tag.outputs.should_release == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT == 'true'
         continue-on-error: true
         uses: r0adkll/upload-google-play@v1
         with:
