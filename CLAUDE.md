@@ -87,6 +87,19 @@ cd cwaf && cmd.exe /c "gradlew.bat installDebug"
 `installDebug` installs to every attached device; target the phone explicitly
 with `adb -s <phone-serial>` when an emulator is also attached.
 
+## Releasing
+
+A merge to `main` is not a release. To publish a version, push an
+`android-v<version>` tag:
+
+```
+git tag android-v1.2.0 && git push origin android-v1.2.0
+```
+
+`.github/workflows/android.yml` builds the signed APK and attaches it to a
+GitHub Release as `CWAF-1.2.0.apk`. Details, the signing secrets it needs, and
+when it also publishes to Play: `docs/release-pipeline.md`.
+
 ## Debug logs
 
 The app writes a structured event log to

@@ -17,7 +17,7 @@
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Soft red center halo to lift the foreground mark. -->
+    <!-- Soft amber center halo to lift the foreground disc. -->
     <path android:pathData="M54,57 m-38,0 a38,38 0 1,0 76,0 a38,38 0 1,0 -76,0">
         <aapt:attr name="android:fillColor">
             <gradient android:type="radial"

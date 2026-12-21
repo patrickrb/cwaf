@@ -6,11 +6,7 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- The AF-family mark in CWAF's signal red: range rings, three signal
-         arcs, and the center disc. Same geometry as FT8AF / SSTVAF / JTTYAF;
-         only the hue changes per app. -->
-
-    <!-- Range rings (faint blue-grey, within the 66dp safe zone). -->
+    <!-- Range rings (faint blue-grey, within safe zone). -->
     <path android:pathData="M54,57 m-30,0 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0"
         android:fillColor="#00000000"
         android:strokeColor="#33A0B6DC"
@@ -20,7 +16,7 @@
         android:strokeColor="#33A0B6DC"
         android:strokeWidth="0.6" />
 
-    <!-- Top-half signal arcs (outer to inner, red, increasing opacity). -->
+    <!-- Top-half signal arcs (outer to inner, amber, increasing opacity). -->
     <path android:pathData="M22,57 A32,32 0 0,1 86,57"
         android:fillColor="#00000000"
         android:strokeColor="#55FF4057"
@@ -37,7 +33,7 @@
         android:strokeWidth="3.2"
         android:strokeLineCap="round" />
 
-    <!-- Center disc (the operator QTH) — red key-down gradient. -->
+    <!-- Center disc (the operator QTH) — amber beam gradient. -->
     <path android:pathData="M54,57 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0">
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear"
