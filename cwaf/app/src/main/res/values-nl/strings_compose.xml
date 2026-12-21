@@ -68,7 +68,7 @@
     <string name="main_tx_volume">TX-volume: %1$d%%</string>
 
     <!-- ===== Exit dialog ===== -->
-    <string name="exit_title">FT8AF AFSLUITEN?</string>
+    <string name="exit_title">CWAF AFSLUITEN?</string>
     <string name="exit_message">Weet je zeker dat je de app wilt sluiten? Een actieve QSO wordt geannuleerd.</string>
 
     <!-- ===== Frequency picker ===== -->

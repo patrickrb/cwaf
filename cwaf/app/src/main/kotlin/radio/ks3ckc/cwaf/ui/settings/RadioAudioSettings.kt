@@ -57,14 +57,60 @@ import radio.ks3ckc.cwaf.ui.components.Toggle
 import radio.ks3ckc.cwaf.ui.components.selectBandIndex
 
 /**
+ * The rows of the Radio card, in display order.
+ *
+ * [ft8Only] marks the rows that configure the FT8 screens this settings page
+ * was written for: their band list (FT8 dial frequencies), their TX audio
+ * offset, and their spectrum display. A different front end has its own
+ * controls for those — CWAF picks the band on Operate and sets the tone in CW
+ * Mode — and does not read the settings behind these rows, so shown there they
+ * would be controls that do nothing, or that tune a CW rig to FT8.
+ */
+internal enum class RadioRow(val ft8Only: Boolean = false) {
+    RIG_MODEL,
+    CONTROL_MODE,
+    CONNECTION_MODE,
+    BAUD_RATE,
+    BAND_FREQUENCY(ft8Only = true),
+    ENABLED_BANDS(ft8Only = true),
+    AUDIO_FREQUENCY(ft8Only = true),
+    SPECTRUM_WIDTH(ft8Only = true),
+}
+
+/**
+ * The rows of the Audio card, in display order. [ft8Only] as for [RadioRow]:
+ * the volume slider this toggle shows lives on the FT8 transmit strip.
+ */
+internal enum class AudioRow(val ft8Only: Boolean = false) {
+    AUDIO_INPUT,
+    AUDIO_OUTPUT,
+    INPUT_VOLUME,
+    TX_VOLUME,
+    TX_VOLUME_SLIDER(ft8Only = true),
+    PER_BAND_VOLUME,
+}
+
+/** The Radio card's rows; without [showFt8Rows], only those every front end uses. */
+internal fun radioRows(showFt8Rows: Boolean): List<RadioRow> =
+    RadioRow.entries.filter { showFt8Rows || !it.ft8Only }
+
+/** The Audio card's rows; without [showFt8Rows], only those every front end uses. */
+internal fun audioRows(showFt8Rows: Boolean): List<AudioRow> =
+    AudioRow.entries.filter { showFt8Rows || !it.ft8Only }
+
+/**
  * Radio & audio settings: rig model, control/connection mode, baud rate, band &
  * frequency, enabled bands, audio frequency, spectrum width, audio input/output
  * devices, and TX volume.
+ *
+ * [showFt8Rows] = false leaves out the rows that only the FT8 screens use (see
+ * [RadioRow.ft8Only]); the CW settings screen passes it.
  */
 @Composable
 fun RadioAudioSettings(
     mainViewModel: MainViewModel,
     onBack: () -> Unit,
+    showFt8Rows: Boolean = true,
 ) {
     val context = LocalContext.current
 
@@ -553,67 +599,65 @@ fun RadioAudioSettings(
         SettingsSection(title = stringResource(R.string.settings_section_radio)) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    SettingsRow(
-                        label = stringResource(R.string.settings_rig_model),
-                        value = rigModelStr,
-                        showChevron = true,
-                        onClick = { showRigModelPicker = true },
-                    )
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_control_mode),
-                        value = controlModeStr,
-                        showChevron = true,
-                        onClick = { showControlModePicker = true },
-                    )
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_connection_mode),
-                        value = connectModeStr,
-                        showChevron = isCatMode,
-                        onClick = if (isCatMode) {{ showConnectionMode = true }} else null,
-                    )
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_baud_rate),
-                        value = baudRateStr,
-                        showChevron = isCatMode,
-                        onClick = if (isCatMode) {{ showBaudRatePicker = true }} else null,
-                    )
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_band_frequency),
-                        value = bandStr,
-                        showChevron = true,
-                        onClick = { showBandPicker = true },
-                    )
-                    SectionDivider()
-                    run {
-                        val total = OperationBand.getAllWaveLengths().size
-                        SettingsRow(
-                            label = stringResource(R.string.settings_enabled_bands),
-                            value = stringResource(
-                                R.string.settings_bands_enabled_format,
-                                total - excludedBands.size, total,
-                            ),
-                            showChevron = true,
-                            onClick = { showEnabledBands = true },
-                        )
+                    radioRows(showFt8Rows).forEachIndexed { index, row ->
+                        if (index > 0) SectionDivider()
+                        when (row) {
+                            RadioRow.RIG_MODEL -> SettingsRow(
+                                label = stringResource(R.string.settings_rig_model),
+                                value = rigModelStr,
+                                showChevron = true,
+                                onClick = { showRigModelPicker = true },
+                            )
+                            RadioRow.CONTROL_MODE -> SettingsRow(
+                                label = stringResource(R.string.settings_control_mode),
+                                value = controlModeStr,
+                                showChevron = true,
+                                onClick = { showControlModePicker = true },
+                            )
+                            RadioRow.CONNECTION_MODE -> SettingsRow(
+                                label = stringResource(R.string.settings_connection_mode),
+                                value = connectModeStr,
+                                showChevron = isCatMode,
+                                onClick = if (isCatMode) {{ showConnectionMode = true }} else null,
+                            )
+                            RadioRow.BAUD_RATE -> SettingsRow(
+                                label = stringResource(R.string.settings_baud_rate),
+                                value = baudRateStr,
+                                showChevron = isCatMode,
+                                onClick = if (isCatMode) {{ showBaudRatePicker = true }} else null,
+                            )
+                            RadioRow.BAND_FREQUENCY -> SettingsRow(
+                                label = stringResource(R.string.settings_band_frequency),
+                                value = bandStr,
+                                showChevron = true,
+                                onClick = { showBandPicker = true },
+                            )
+                            RadioRow.ENABLED_BANDS -> run {
+                                val total = OperationBand.getAllWaveLengths().size
+                                SettingsRow(
+                                    label = stringResource(R.string.settings_enabled_bands),
+                                    value = stringResource(
+                                        R.string.settings_bands_enabled_format,
+                                        total - excludedBands.size, total,
+                                    ),
+                                    showChevron = true,
+                                    onClick = { showEnabledBands = true },
+                                )
+                            }
+                            RadioRow.AUDIO_FREQUENCY -> SettingsRow(
+                                label = stringResource(R.string.settings_audio_frequency),
+                                value = audioFreqStr,
+                                showChevron = !synFrequency,
+                                onClick = if (!synFrequency) {{ showAudioFreq = true }} else null,
+                            )
+                            RadioRow.SPECTRUM_WIDTH -> SettingsRow(
+                                label = stringResource(R.string.settings_spectrum_width),
+                                value = stringResource(R.string.settings_hz_format, spectrumWidth),
+                                showChevron = true,
+                                onClick = { showSpectrumWidth = true },
+                            )
+                        }
                     }
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_audio_frequency),
-                        value = audioFreqStr,
-                        showChevron = !synFrequency,
-                        onClick = if (!synFrequency) {{ showAudioFreq = true }} else null,
-                    )
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_spectrum_width),
-                        value = stringResource(R.string.settings_hz_format, spectrumWidth),
-                        showChevron = true,
-                        onClick = { showSpectrumWidth = true },
-                    )
                 }
             }
         }
@@ -624,84 +668,84 @@ fun RadioAudioSettings(
         SettingsSection(title = stringResource(R.string.settings_section_audio)) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    SettingsRow(
-                        label = stringResource(R.string.settings_audio_input),
-                        value = audioInputName,
-                        showChevron = true,
-                        onClick = {
-                            audioInputAdapter.refreshDevices()
-                            showAudioInputPicker = true
-                        },
-                    )
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_audio_output),
-                        value = audioOutputName,
-                        showChevron = true,
-                        onClick = {
-                            audioOutputAdapter.refreshDevices()
-                            showAudioOutputPicker = true
-                        },
-                    )
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_input_volume),
-                        description = stringResource(R.string.settings_input_volume_desc),
-                        value = stringResource(R.string.settings_percent_format, inputVolume),
-                        showChevron = true,
-                        onClick = { showInputVolume = true },
-                    )
-                    SectionDivider()
-                    SettingsRow(
-                        label = stringResource(R.string.settings_tx_volume),
-                        description = stringResource(R.string.settings_tx_volume_desc),
-                        value = stringResource(R.string.settings_percent_format, txVolume),
-                        showChevron = true,
-                        onClick = { showTxVolume = true },
-                    )
-                    SectionDivider()
-                    run {
-                        var showSlider by remember { mutableStateOf(GeneralVariables.showTxVolumeSlider) }
-                        SettingsRow(
-                            label = stringResource(R.string.settings_show_volume_slider),
-                            description = stringResource(R.string.settings_show_volume_slider_desc),
-                            toggle = showSlider,
-                            onToggleChange = { enabled ->
-                                showSlider = enabled
-                                GeneralVariables.showTxVolumeSlider = enabled
-                                GeneralVariables.mutableShowTxVolumeSlider.postValue(enabled)
-                                mainViewModel.databaseOpr.writeConfig(
-                                    "showTxVolumeSlider", if (enabled) "1" else "0", null,
+                    audioRows(showFt8Rows).forEachIndexed { index, row ->
+                        if (index > 0) SectionDivider()
+                        when (row) {
+                            AudioRow.AUDIO_INPUT -> SettingsRow(
+                                label = stringResource(R.string.settings_audio_input),
+                                value = audioInputName,
+                                showChevron = true,
+                                onClick = {
+                                    audioInputAdapter.refreshDevices()
+                                    showAudioInputPicker = true
+                                },
+                            )
+                            AudioRow.AUDIO_OUTPUT -> SettingsRow(
+                                label = stringResource(R.string.settings_audio_output),
+                                value = audioOutputName,
+                                showChevron = true,
+                                onClick = {
+                                    audioOutputAdapter.refreshDevices()
+                                    showAudioOutputPicker = true
+                                },
+                            )
+                            AudioRow.INPUT_VOLUME -> SettingsRow(
+                                label = stringResource(R.string.settings_input_volume),
+                                description = stringResource(R.string.settings_input_volume_desc),
+                                value = stringResource(R.string.settings_percent_format, inputVolume),
+                                showChevron = true,
+                                onClick = { showInputVolume = true },
+                            )
+                            AudioRow.TX_VOLUME -> SettingsRow(
+                                label = stringResource(R.string.settings_tx_volume),
+                                description = stringResource(R.string.settings_tx_volume_desc),
+                                value = stringResource(R.string.settings_percent_format, txVolume),
+                                showChevron = true,
+                                onClick = { showTxVolume = true },
+                            )
+                            AudioRow.TX_VOLUME_SLIDER -> run {
+                                var showSlider by remember { mutableStateOf(GeneralVariables.showTxVolumeSlider) }
+                                SettingsRow(
+                                    label = stringResource(R.string.settings_show_volume_slider),
+                                    description = stringResource(R.string.settings_show_volume_slider_desc),
+                                    toggle = showSlider,
+                                    onToggleChange = { enabled ->
+                                        showSlider = enabled
+                                        GeneralVariables.showTxVolumeSlider = enabled
+                                        GeneralVariables.mutableShowTxVolumeSlider.postValue(enabled)
+                                        mainViewModel.databaseOpr.writeConfig(
+                                            "showTxVolumeSlider", if (enabled) "1" else "0", null,
+                                        )
+                                    },
                                 )
-                            },
-                        )
-                    }
-                    SectionDivider()
-                    run {
-                        var perBand by remember {
-                            mutableStateOf(GeneralVariables.savePerBandOutputLevel)
-                        }
-                        SettingsRow(
-                            label = stringResource(R.string.settings_per_band_volume),
-                            description = stringResource(R.string.settings_per_band_volume_desc),
-                            toggle = perBand,
-                            onToggleChange = { enabled ->
-                                perBand = enabled
-                                GeneralVariables.savePerBandOutputLevel = enabled
-                                mainViewModel.databaseOpr.writeConfig(
-                                    PER_BAND_OUTPUT_LEVEL_KEY, if (enabled) "1" else "0", null,
-                                )
-                                // Seed the current band with the current (global) level so
-                                // it is remembered from the moment the feature turns on;
-                                // other bands fall back to the global level until adjusted.
-                                if (enabled) {
-                                    saveOutputLevelForCurrentBand(
-                                        mainViewModel.databaseOpr,
-                                        outputLevelFromVolumePercent(GeneralVariables.volumePercent),
-                                    )
+                            }
+                            AudioRow.PER_BAND_VOLUME -> run {
+                                var perBand by remember {
+                                    mutableStateOf(GeneralVariables.savePerBandOutputLevel)
                                 }
-                            },
-                        )
+                                SettingsRow(
+                                    label = stringResource(R.string.settings_per_band_volume),
+                                    description = stringResource(R.string.settings_per_band_volume_desc),
+                                    toggle = perBand,
+                                    onToggleChange = { enabled ->
+                                        perBand = enabled
+                                        GeneralVariables.savePerBandOutputLevel = enabled
+                                        mainViewModel.databaseOpr.writeConfig(
+                                            PER_BAND_OUTPUT_LEVEL_KEY, if (enabled) "1" else "0", null,
+                                        )
+                                        // Seed the current band with the current (global) level so
+                                        // it is remembered from the moment the feature turns on;
+                                        // other bands fall back to the global level until adjusted.
+                                        if (enabled) {
+                                            saveOutputLevelForCurrentBand(
+                                                mainViewModel.databaseOpr,
+                                                outputLevelFromVolumePercent(GeneralVariables.volumePercent),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }

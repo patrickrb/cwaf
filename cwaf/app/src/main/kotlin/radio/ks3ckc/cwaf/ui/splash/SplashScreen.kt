@@ -93,7 +93,7 @@ fun FT8AFSplashScreen(
                 )
             )
     ) {
-        // Range rings + compass marks + violet halo backdrop.
+        // Range rings + compass marks + brand-red halo backdrop.
         SplashBackdrop(modifier = Modifier.fillMaxSize())
 
         Column(
@@ -180,13 +180,13 @@ private fun SplashBackdrop(modifier: Modifier = Modifier) {
         val centerX = size.width / 2f
         val centerY = size.height * 0.38f
 
-        // Violet center halo.
+        // Brand-red center halo.
         val haloRadius = size.minDimension * 0.4f
         drawCircle(
             brush = Brush.radialGradient(
-                0f to Color(0xFFA78BFA).copy(alpha = 0.18f),
-                0.6f to Color(0xFFA78BFA).copy(alpha = 0.04f),
-                1f to Color(0xFFA78BFA).copy(alpha = 0f),
+                0f to BrandMark.copy(alpha = 0.18f),
+                0.6f to BrandMark.copy(alpha = 0.04f),
+                1f to BrandMark.copy(alpha = 0f),
                 center = Offset(centerX, centerY),
                 radius = haloRadius,
             ),
@@ -212,7 +212,7 @@ private fun SplashBackdrop(modifier: Modifier = Modifier) {
         // Compass NSEW marks at radius 175 from a slightly lower center (matches splash.jsx).
         val compassCenterY = centerY + size.height * 0.08f
         val compassRadius = 175f
-        val compassColor = Color(0xFFA78BFA).copy(alpha = 0.45f)
+        val compassColor = BrandMark.copy(alpha = 0.45f)
         listOf("N", "E", "S", "W").forEachIndexed { i, _ ->
             val theta = (i * 90 - 90) * PI.toFloat() / 180f
             val x = centerX + cos(theta) * compassRadius

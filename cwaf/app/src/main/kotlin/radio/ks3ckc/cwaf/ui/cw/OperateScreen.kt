@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -33,12 +35,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
-import radio.ks3ckc.cwaf.cw.CwConfig
+import com.k1af.ft8af.GeneralVariables
 import radio.ks3ckc.cwaf.cw.CwEngine
 import radio.ks3ckc.cwaf.theme.Accent
 import radio.ks3ckc.cwaf.theme.BgApp
@@ -50,6 +55,7 @@ import radio.ks3ckc.cwaf.theme.Signal
 import radio.ks3ckc.cwaf.theme.SignalSoft
 import radio.ks3ckc.cwaf.theme.StatusBad
 import radio.ks3ckc.cwaf.theme.StatusConfirmed
+import radio.ks3ckc.cwaf.theme.StatusWarn
 import radio.ks3ckc.cwaf.theme.TextDim
 import radio.ks3ckc.cwaf.theme.TextFaint
 import radio.ks3ckc.cwaf.theme.TextMuted
@@ -63,7 +69,7 @@ import java.util.TimeZone
 @Composable
 fun OperateScreen(state: CwAppState) {
     val engine = state.engine
-    val cfg = engine.config
+    val dialHz = rememberDialHz(state.mainViewModel?.mutableConfigLoaded)
     // Real transmit state from the engine's TX backend (true while an over is on
     // the air), so the TX pane, banner and TX/STOP button reflect the actual rig
     // keying rather than a UI-only toggle.
@@ -99,7 +105,7 @@ fun OperateScreen(state: CwAppState) {
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        wpmLabel(cfg),
+                        speedLabel(state.mode),
                         color = Signal, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         fontFamily = GeistMonoFamily,
                     )
@@ -117,15 +123,29 @@ fun OperateScreen(state: CwAppState) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("TONE ${cfg.toneHz.toInt()} Hz", color = Signal, fontSize = 11.sp, fontFamily = GeistMonoFamily)
+                // Tone steppers for fine tuning; a tap on the waterfall below
+                // jumps straight to a signal. The tone is both what the decoder
+                // listens for and what TX keys, so tuning to a station also
+                // puts the reply on its frequency.
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MiniButton("–") { state.updateMode { it.copy(toneHz = it.toneHz - CwModePrefs.TONE_STEP_HZ) } }
+                    Text("TONE ${state.mode.toneHz} Hz", color = Signal, fontSize = 11.sp, fontFamily = GeistMonoFamily)
+                    MiniButton("+") { state.updateMode { it.copy(toneHz = it.toneHz + CwModePrefs.TONE_STEP_HZ) } }
+                }
                 // WPM steppers — handy while copying a station whose speed drifts.
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MiniButton("–") { adjustWpm(engine, -1) }
-                    Text("${cfg.charWpm} WPM", color = TextMuted, fontSize = 11.sp, fontFamily = GeistMonoFamily)
-                    MiniButton("+") { adjustWpm(engine, +1) }
+                    MiniButton("–") { state.updateMode { it.withSpeed(it.charWpm - 1) } }
+                    Text("${state.mode.charWpm} WPM", color = TextMuted, fontSize = 11.sp, fontFamily = GeistMonoFamily)
+                    MiniButton("+") { state.updateMode { it.withSpeed(it.charWpm + 1) } }
                 }
             }
-            Waterfall(engine, Modifier.fillMaxWidth().height(108.dp))
+            Waterfall(
+                engine,
+                Modifier.fillMaxWidth().height(108.dp),
+                onTune = { fraction ->
+                    state.updateMode { it.copy(toneHz = toneForWaterfallTap(fraction, CwEngine.DISPLAY_MAX_HZ)) }
+                },
+            )
         }
 
         // ---- RX + TX panes ----
@@ -181,40 +201,64 @@ fun OperateScreen(state: CwAppState) {
             }
         }
 
+        // No callsign, no over: TX stays blocked (and says why) until the
+        // operator sets one in Settings. STOP is never blocked.
+        val txAction = txButtonAction(txOn, state.myCall)
+        if (txAction == TxButtonAction.BLOCKED) {
+            Text(
+                SET_CALLSIGN_HINT,
+                color = StatusWarn, fontSize = 12.sp, textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            )
+        }
+
         // ---- Band bar + TX toggle ----
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The dial frequency, live from the chassis: it follows a pick in
+            // the band sheet and the rig's VFO. Tapping opens the sheet — not
+            // while keyed, since a band change would move the rig mid-over.
             Row(
                 Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
                     .background(BgSurface).border(1.dp, Border, RoundedCornerShape(12.dp))
+                    .clickable(enabled = state.mainViewModel != null && !txOn) { state.bandSheetOpen = true }
                     .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("BAND", color = TextFaint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                Text(state.bandLabel, color = TextPrimary, fontSize = 14.sp, fontFamily = GeistMonoFamily)
+                Text(cwBandLabel(dialHz), color = TextPrimary, fontSize = 14.sp, fontFamily = GeistMonoFamily)
             }
             // Dev self-test button so decode is visible without a rig
             Box(
                 Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(BgSurface2)
                     .border(1.dp, Border, RoundedCornerShape(12.dp))
-                    .clickable { engine.injectLoopbackTest() }.padding(horizontal = 14.dp),
+                    .clickable { engine.injectLoopbackTest(loopbackTestText(state.myCall)) }
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("TEST", color = Signal, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            val txBlocked = txAction == TxButtonAction.BLOCKED
             Box(
                 Modifier.width(84.dp).height(44.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (txOn) StatusBad else Accent)
-                    .clickable {
-                        // TX keys the staged buffer (key → send → unkey);
-                        // STOP aborts an over in progress.
-                        if (txOn) engine.stopTx() else engine.transmit(state.txPreview)
-                    },
+                    .background(
+                        when (txAction) {
+                            TxButtonAction.STOP -> StatusBad
+                            TxButtonAction.SEND -> Accent
+                            TxButtonAction.BLOCKED -> BgSurface2
+                        },
+                    )
+                    // TX keys the staged buffer (key → send → unkey);
+                    // STOP aborts an over in progress.
+                    .clickable(enabled = !txBlocked) { state.pressTx(txOn) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (txOn) "STOP" else "TX", color = BgApp, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (txOn) "STOP" else "TX",
+                    color = if (txBlocked) TextFaint else BgApp, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                )
             }
         }
     }
@@ -237,7 +281,7 @@ private fun RxPane(engine: CwEngine, modifier: Modifier) {
             .verticalScroll(rxScroll)
     ) {
         val rx = engine.rxText
-        val body = rx.ifEmpty { "Listening for CW…  tap TEST to self-decode a loopback signal." }
+        val body = rx.ifEmpty { "Listening for CW…  tap a signal on the waterfall to tune to it, or TEST to self-decode a loopback signal." }
         Text(
             body + "▮",
             color = if (rx.isEmpty()) TextDim else TextPrimary,
@@ -246,8 +290,17 @@ private fun RxPane(engine: CwEngine, modifier: Modifier) {
     }
 }
 
+/** Finds the waterfall in UI tests; it has no text of its own to find it by. */
+internal const val WATERFALL_TEST_TAG = "cw-waterfall"
+
+/**
+ * The waterfall, spanning 0..[CwEngine.DISPLAY_MAX_HZ]. A tap reports its
+ * position to [onTune] as a 0..1 fraction of the width, which the caller turns
+ * into the new tone (see [toneForWaterfallTap]).
+ */
 @Composable
-private fun Waterfall(engine: CwEngine, modifier: Modifier) {
+private fun Waterfall(engine: CwEngine, modifier: Modifier, onTune: (fraction: Float) -> Unit) {
+    val currentOnTune by rememberUpdatedState(onTune)
     val history = remember { mutableStateListOf<FloatArray>() }
     LaunchedEffect(engine.spectrum) {
         val col = engine.spectrum
@@ -256,7 +309,11 @@ private fun Waterfall(engine: CwEngine, modifier: Modifier) {
             while (history.size > MAX_ROWS) history.removeAt(0)
         }
     }
-    Box(modifier) {
+    Box(
+        modifier.testTag(WATERFALL_TEST_TAG).pointerInput(Unit) {
+            detectTapGestures { tap -> if (size.width > 0) currentOnTune(tap.x / size.width) }
+        },
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val rows = history.toList()
             if (rows.isNotEmpty()) {
@@ -282,7 +339,9 @@ private fun Waterfall(engine: CwEngine, modifier: Modifier) {
             Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 6.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            listOf("500", "1000", "1500", "2000", "2500", "3000").forEach {
+            // Evenly spaced from the left edge (0 Hz) to the right (3000 Hz), so
+            // each label sits over the frequency it names.
+            listOf("0", "500", "1000", "1500", "2000", "2500", "3000").forEach {
                 Text(it, color = TextFaint, fontSize = 9.sp, fontFamily = GeistMonoFamily)
             }
         }
@@ -350,22 +409,12 @@ private fun MacroButton(m: CwMacro, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-private fun adjustWpm(engine: CwEngine, delta: Int) {
-    val cur = engine.config
-    val wpm = (cur.charWpm + delta).coerceIn(5, 60)
-    // Keep Farnsworth no faster than character speed as WPM changes.
-    engine.applyConfig(cur.copy(charWpm = wpm, farnsworthWpm = cur.farnsworthWpm.coerceAtMost(wpm)))
-}
-
-private fun wpmLabel(cfg: CwConfig): String =
-    if (cfg.farnsworthWpm < cfg.charWpm) "${cfg.charWpm}/${cfg.farnsworthWpm} WPM" else "${cfg.charWpm} WPM"
-
 private fun logQso(state: CwAppState) {
     if (state.call.isBlank()) return
     state.log.add(
         0,
         CwLogEntry(
-            call = state.call.uppercase(), band = state.bandShort, timeUtc = utcNow(),
+            call = state.call.uppercase(), band = bandNameOf(GeneralVariables.band), timeUtc = utcNow(),
             rstSent = state.rstSent, rstRcvd = state.rstRcvd,
             exchRcvd = state.rcvdExchange, wpm = state.engine.config.charWpm, synced = false,
         ),

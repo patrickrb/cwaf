@@ -150,9 +150,11 @@ class CwEngine(
      * Developer self-test that proves the modem end-to-end without a rig: key
      * [text] to a tone with the current config and run it straight back through
      * the live decoder, so the decoded result lands in [rxText] exactly as an
-     * off-air signal would. Wired to a dev affordance on the Operate screen.
+     * off-air signal would. Wired to a dev affordance on the Operate screen,
+     * which signs the text with the operator's own callsign when one is set; the
+     * default carries no callsign at all.
      */
-    fun injectLoopbackTest(text: String = "CQ CQ DE KS3CKC K") {
+    fun injectLoopbackTest(text: String = LOOPBACK_TEST_TEXT) {
         val samples = CwEncoder(config).encode(cwTxMessage(text))
         synchronized(audioLock) {
             val out = decoder.process(samples)
@@ -167,6 +169,9 @@ class CwEngine(
         const val MAX_RX = 4000
         const val FFT_SIZE = 1024
         const val DISPLAY_MAX_HZ = 3000.0
+
+        /** Default loopback self-test text: the traditional CW test signal, no callsign. */
+        const val LOOPBACK_TEST_TEXT = "VVV VVV TEST"
     }
 }
 

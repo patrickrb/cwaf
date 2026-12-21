@@ -68,7 +68,7 @@
     <string name="main_tx_volume">TX 볼륨: %1$d%%</string>
 
     <!-- ===== Exit dialog ===== -->
-    <string name="exit_title">FT8AF를 종료할까요?</string>
+    <string name="exit_title">CWAF를 종료할까요?</string>
     <string name="exit_message">앱을 닫으시겠습니까? 진행 중인 QSO는 취소됩니다.</string>
 
     <!-- ===== Frequency picker ===== -->

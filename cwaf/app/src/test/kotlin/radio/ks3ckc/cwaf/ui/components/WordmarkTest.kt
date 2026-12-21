@@ -17,7 +17,7 @@ class WordmarkTest {
 
     @Test
     fun trailing_af_uses_mark_then_space_two_tone() {
-        // "CW" base, then "A" = MARK (violet), "F" = SPACE (fuchsia).
+        // "CW" base, then "A" = MARK (signal red), "F" = SPACE (lighter red).
         assertThat(CwafWordmarkSegments.map { it.tone }).containsExactly(
             WordmarkTone.BASE,
             WordmarkTone.MARK,

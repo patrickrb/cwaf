@@ -110,7 +110,8 @@ private val BandColorMap = mapOf(
     "12M" to Band12m,
 )
 
-private fun bandColor(band: String): Color =
+/** The accent colour for [band] ("20m", case-insensitive); muted for a band with none. */
+internal fun bandColor(band: String): Color =
     BandColorMap[band.uppercase().trim()] ?: TextMuted
 
 // ---------------------------------------------------------------------------

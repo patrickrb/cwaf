@@ -2,7 +2,7 @@
 <baseline version="1.0">
     <file name="src/androidTest/kotlin/com/k1af/ft8af/AppSmokeTest.kt">
         <error line="24" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="35" column="47" source="standard:multiline-expression-wrapping" />
+        <error line="39" column="47" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/main/kotlin/radio/ks3ckc/cwaf/BluetoothAutoConnect.kt">
         <error line="57" column="5" source="standard:spacing-between-declarations-with-comments" />
@@ -301,56 +301,56 @@
     <file name="src/main/kotlin/radio/ks3ckc/cwaf/pskreporter/PskReporterSender.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="8" column="1" source="standard:no-wildcard-imports" />
-        <error line="36" column="57" source="standard:no-multi-spaces" />
-        <error line="37" column="48" source="standard:no-multi-spaces" />
-        <error line="38" column="56" source="standard:no-multi-spaces" />
-        <error line="39" column="49" source="standard:no-multi-spaces" />
-        <error line="43" column="56" source="standard:no-multi-spaces" />
-        <error line="44" column="53" source="standard:no-multi-spaces" />
-        <error line="47" column="53" source="standard:no-multi-spaces" />
-        <error line="48" column="51" source="standard:no-multi-spaces" />
-        <error line="60" column="42" source="standard:no-multi-spaces" />
-        <error line="61" column="41" source="standard:no-multi-spaces" />
-        <error line="62" column="42" source="standard:no-multi-spaces" />
-        <error line="63" column="41" source="standard:no-multi-spaces" />
-        <error line="64" column="38" source="standard:no-multi-spaces" />
-        <error line="65" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="40" column="57" source="standard:no-multi-spaces" />
+        <error line="41" column="48" source="standard:no-multi-spaces" />
+        <error line="42" column="56" source="standard:no-multi-spaces" />
+        <error line="43" column="49" source="standard:no-multi-spaces" />
+        <error line="47" column="56" source="standard:no-multi-spaces" />
+        <error line="48" column="53" source="standard:no-multi-spaces" />
+        <error line="51" column="53" source="standard:no-multi-spaces" />
+        <error line="52" column="51" source="standard:no-multi-spaces" />
+        <error line="64" column="42" source="standard:no-multi-spaces" />
+        <error line="65" column="41" source="standard:no-multi-spaces" />
         <error line="66" column="42" source="standard:no-multi-spaces" />
-        <error line="67" column="40" source="standard:no-multi-spaces" />
-        <error line="68" column="34" source="standard:no-multi-spaces" />
-        <error line="69" column="36" source="standard:no-multi-spaces" />
-        <error line="70" column="41" source="standard:no-multi-spaces" />
-        <error line="71" column="43" source="standard:no-multi-spaces" />
-        <error line="72" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="74" column="43" source="standard:no-multi-spaces" />
-        <error line="86" column="49" source="standard:no-multi-spaces" />
-        <error line="103" column="38" source="standard:function-signature" />
-        <error line="103" column="55" source="standard:function-signature" />
-        <error line="103" column="71" source="standard:function-signature" />
-        <error line="117" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="130" column="18" source="standard:try-catch-finally-spacing" />
-        <error line="130" column="19" source="standard:statement-wrapping" />
-        <error line="130" column="27" source="standard:statement-wrapping" />
-        <error line="130" column="27" source="standard:try-catch-finally-spacing" />
-        <error line="130" column="51" source="standard:try-catch-finally-spacing" />
-        <error line="130" column="51" source="standard:try-catch-finally-spacing" />
-        <error line="159" column="30" source="standard:function-signature" />
-        <error line="159" column="47" source="standard:function-signature" />
-        <error line="159" column="58" source="standard:function-signature" />
-        <error line="214" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="215" column="39" source="standard:argument-list-wrapping" />
-        <error line="215" column="64" source="standard:wrapping" />
-        <error line="215" column="65" source="standard:argument-list-wrapping" />
-        <error line="323" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="386" column="35" source="standard:no-multi-spaces" />
-        <error line="446" column="23" source="standard:parameter-list-wrapping" />
-        <error line="446" column="23" source="standard:function-signature" />
-        <error line="446" column="37" source="standard:parameter-list-wrapping" />
-        <error line="446" column="37" source="standard:function-signature" />
-        <error line="446" column="55" source="standard:parameter-list-wrapping" />
-        <error line="446" column="55" source="standard:function-signature" />
-        <error line="446" column="72" source="standard:parameter-list-wrapping" />
-        <error line="446" column="72" source="standard:function-signature" />
+        <error line="67" column="41" source="standard:no-multi-spaces" />
+        <error line="68" column="38" source="standard:no-multi-spaces" />
+        <error line="69" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="70" column="42" source="standard:no-multi-spaces" />
+        <error line="71" column="40" source="standard:no-multi-spaces" />
+        <error line="72" column="34" source="standard:no-multi-spaces" />
+        <error line="73" column="36" source="standard:no-multi-spaces" />
+        <error line="74" column="41" source="standard:no-multi-spaces" />
+        <error line="75" column="43" source="standard:no-multi-spaces" />
+        <error line="76" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="78" column="43" source="standard:no-multi-spaces" />
+        <error line="90" column="49" source="standard:no-multi-spaces" />
+        <error line="107" column="38" source="standard:function-signature" />
+        <error line="107" column="55" source="standard:function-signature" />
+        <error line="107" column="71" source="standard:function-signature" />
+        <error line="122" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="135" column="18" source="standard:try-catch-finally-spacing" />
+        <error line="135" column="19" source="standard:statement-wrapping" />
+        <error line="135" column="27" source="standard:statement-wrapping" />
+        <error line="135" column="27" source="standard:try-catch-finally-spacing" />
+        <error line="135" column="51" source="standard:try-catch-finally-spacing" />
+        <error line="135" column="51" source="standard:try-catch-finally-spacing" />
+        <error line="170" column="30" source="standard:function-signature" />
+        <error line="170" column="47" source="standard:function-signature" />
+        <error line="170" column="58" source="standard:function-signature" />
+        <error line="231" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="232" column="39" source="standard:argument-list-wrapping" />
+        <error line="232" column="64" source="standard:wrapping" />
+        <error line="232" column="65" source="standard:argument-list-wrapping" />
+        <error line="340" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="403" column="35" source="standard:no-multi-spaces" />
+        <error line="463" column="23" source="standard:parameter-list-wrapping" />
+        <error line="463" column="23" source="standard:function-signature" />
+        <error line="463" column="37" source="standard:parameter-list-wrapping" />
+        <error line="463" column="37" source="standard:function-signature" />
+        <error line="463" column="55" source="standard:parameter-list-wrapping" />
+        <error line="463" column="55" source="standard:function-signature" />
+        <error line="463" column="72" source="standard:parameter-list-wrapping" />
+        <error line="463" column="72" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/radio/ks3ckc/cwaf/qrz/QrzWebClient.kt">
         <error line="40" column="32" source="standard:multiline-expression-wrapping" />

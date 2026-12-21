@@ -14,7 +14,7 @@ import radio.ks3ckc.cwaf.theme.BrandSpace
 import radio.ks3ckc.cwaf.theme.GeistMonoFamily
 import radio.ks3ckc.cwaf.theme.TextPrimary
 
-/** The tonal role of a wordmark segment — mirrors the launcher icon's FSK motif. */
+/** The tonal role of a wordmark segment — mirrors the launcher icon's two arc reds. */
 internal enum class WordmarkTone { BASE, MARK, SPACE }
 
 /** One run of the wordmark rendered in a single tone. */
@@ -22,7 +22,7 @@ internal data class WordmarkSegment(val text: String, val tone: WordmarkTone)
 
 /**
  * The CWAF wordmark, split into tonal runs: "CW" in the base color, then
- * "A" (MARK/violet) and "F" (SPACE/fuchsia) echoing the two-tone brand motif of
+ * "A" (MARK/signal red) and "F" (SPACE/lighter red) echoing the two arc reds of
  * the launcher icon. Concatenating the segments spells CWAF.
  */
 internal val CwafWordmarkSegments: List<WordmarkSegment> = listOf(
@@ -33,7 +33,7 @@ internal val CwafWordmarkSegments: List<WordmarkSegment> = listOf(
 
 /**
  * CWAF wordmark — Geist Mono 600 in monochrome white with the trailing "AF"
- * split into the violet MARK and fuchsia SPACE brand tones.
+ * split into the red MARK and lighter-red SPACE brand tones.
  *
  * Use sparingly: splash screen, About screen, share-card surfaces.
  */
