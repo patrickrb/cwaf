@@ -1,0 +1,106 @@
+package radio.ks3ckc.cwaf.ui.cw
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+import radio.ks3ckc.cwaf.cw.CwSquelchMode
+
+/**
+ * How the waterfall and its tune marker look, and what the receive chip says.
+ * The tester could not see the tune line at all: it was drawn in the signals'
+ * own colour, 1.5 pixels wide.
+ */
+class WaterfallLookTest {
+
+    // ---- colours ----
+
+    @Test
+    fun theRamp_runsFromTheBackgroundToWhite() {
+        assertThat(waterfallColor(0f)).isEqualTo(WaterfallBackground)
+        assertThat(waterfallColor(1f)).isEqualTo(Color.White)
+        // Out-of-range levels are held at the ends.
+        assertThat(waterfallColor(-3f)).isEqualTo(WaterfallBackground)
+        assertThat(waterfallColor(7f)).isEqualTo(Color.White)
+    }
+
+    @Test
+    fun aStrongerSignal_isNeverDarker() {
+        var previous = waterfallColor(0f).luminance()
+        for (step in 1..100) {
+            val now = waterfallColor(step / 100f).luminance()
+            assertThat(now).isAtLeast(previous - 1e-4f)
+            previous = now
+        }
+    }
+
+    @Test
+    fun theTuneMarker_isNotAColourTheWaterfallDraws() {
+        // Amber against a blue-to-white ramp: no level's colour comes near it.
+        for (step in 0..100) {
+            val c = waterfallColor(step / 100f)
+            val distance = kotlin.math.abs(c.red - TuneMarkerColor.red) +
+                kotlin.math.abs(c.green - TuneMarkerColor.green) +
+                kotlin.math.abs(c.blue - TuneMarkerColor.blue)
+            assertThat(distance).isGreaterThan(0.5f)
+        }
+    }
+
+    @Test
+    fun theFaintestDrawnLevel_isAboveZero_soTheNoiseFloorCostsNoDrawing() {
+        assertThat(WATERFALL_MIN_LEVEL).isGreaterThan(0f)
+        assertThat(WATERFALL_MIN_LEVEL).isLessThan(0.1f)
+    }
+
+    // ---- marker geometry ----
+
+    @Test
+    fun theMarker_sitsOnTheTone_withThePassbandEitherSide() {
+        // 650 Hz ± 75 Hz on a 3000 Hz waterfall 600 px wide: 5 px per 25 Hz.
+        val marker = tuneMarker(toneHz = 650.0, halfWidthHz = 75.0, spanHz = 3000.0, widthPx = 600f)
+        assertThat(marker.centerX).isWithin(0.01f).of(130f)
+        assertThat(marker.passbandLeft).isWithin(0.01f).of(115f)
+        assertThat(marker.passbandRight).isWithin(0.01f).of(145f)
+    }
+
+    @Test
+    fun theMarker_staysInsideTheWaterfall_atEitherEdge() {
+        val low = tuneMarker(toneHz = 30.0, halfWidthHz = 75.0, spanHz = 3000.0, widthPx = 600f)
+        assertThat(low.passbandLeft).isEqualTo(0f)
+        assertThat(low.centerX).isGreaterThan(0f)
+
+        val high = tuneMarker(toneHz = 2990.0, halfWidthHz = 75.0, spanHz = 3000.0, widthPx = 600f)
+        assertThat(high.passbandRight).isEqualTo(600f)
+        assertThat(high.centerX).isLessThan(600f)
+    }
+
+    @Test
+    fun theMarker_widensWithTheDecodersPassband() {
+        val slow = tuneMarker(700.0, 40.0, 3000.0, 600f)
+        val fast = tuneMarker(700.0, 200.0, 3000.0, 600f)
+        assertThat(fast.passbandRight - fast.passbandLeft).isGreaterThan(slow.passbandRight - slow.passbandLeft)
+        assertThat(fast.centerX).isEqualTo(slow.centerX)
+    }
+
+    // ---- the receive chip ----
+
+    @Test
+    fun theChip_saysWhyTheRxPaneIsQuiet() {
+        assertThat(rxChip(listening = false, squelchOpen = false, CwSquelchMode.AUTO)).isEqualTo(RxChip.IDLE)
+        assertThat(rxChip(listening = true, squelchOpen = true, CwSquelchMode.AUTO)).isEqualTo(RxChip.RX)
+        assertThat(rxChip(listening = true, squelchOpen = false, CwSquelchMode.AUTO)).isEqualTo(RxChip.SQUELCHED)
+        assertThat(rxChip(listening = true, squelchOpen = false, CwSquelchMode.SEMI)).isEqualTo(RxChip.SQUELCHED)
+        assertThat(rxChip(listening = true, squelchOpen = false, CwSquelchMode.MANUAL)).isEqualTo(RxChip.SQUELCHED)
+    }
+
+    @Test
+    fun withTheSquelchOff_theChipNeverSaysSquelched() {
+        assertThat(rxChip(listening = true, squelchOpen = false, CwSquelchMode.OFF)).isEqualTo(RxChip.RX)
+        assertThat(rxChip(listening = false, squelchOpen = true, CwSquelchMode.OFF)).isEqualTo(RxChip.IDLE)
+    }
+
+    @Test
+    fun theChipLabels_areWhatAnOperatorReadsOnARig() {
+        assertThat(RxChip.entries.map { it.label }).containsExactly("IDLE", "RX", "SQL").inOrder()
+    }
+}

@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import radio.ks3ckc.cwaf.cw.CwConfig
 import radio.ks3ckc.cwaf.cw.CwEngine
+import radio.ks3ckc.cwaf.cw.CwSquelchMode
 
 /**
  * The saved CW settings: their limits, how they are written to and read from
@@ -21,10 +22,16 @@ class CwModePrefsTest {
 
     @Test
     fun applyTo_keepsWhatTheSettingsDoNotCover() {
-        val base = CwConfig(sampleRate = 48000, riseTimeMs = 8.0, squelchFloor = 0.01)
-        val applied = CwModePrefs(charWpm = 25, farnsworthWpm = 15, toneHz = 800, squelch = false).applyTo(base)
+        val base = CwConfig(sampleRate = 48000, riseTimeMs = 8.0)
+        val applied = CwModePrefs(
+            charWpm = 25, farnsworthWpm = 15, toneHz = 800,
+            squelchMode = CwSquelchMode.SEMI, squelchMarginDb = 6, squelchLevelDb = -55,
+        ).applyTo(base)
         assertThat(applied).isEqualTo(
-            base.copy(charWpm = 25, farnsworthWpm = 15, toneHz = 800.0, squelch = false),
+            base.copy(
+                charWpm = 25, farnsworthWpm = 15, toneHz = 800.0,
+                squelchMode = CwSquelchMode.SEMI, squelchMarginDb = 6.0, squelchLevelDb = -55.0,
+            ),
         )
     }
 
@@ -135,8 +142,10 @@ class CwModePrefsTest {
     fun encodeThenDecode_returnsTheSameSettings() {
         listOf(
             CwModePrefs(),
-            CwModePrefs(charWpm = 28, farnsworthWpm = 14, toneHz = 820, squelch = false),
-            CwModePrefs(charWpm = 5, farnsworthWpm = 5, toneHz = 300, squelch = true),
+            CwModePrefs(charWpm = 28, farnsworthWpm = 14, toneHz = 820, squelchMode = CwSquelchMode.OFF),
+            CwModePrefs(charWpm = 5, farnsworthWpm = 5, toneHz = 300, squelchMode = CwSquelchMode.AUTO),
+            CwModePrefs(squelchMode = CwSquelchMode.SEMI, squelchMarginDb = 4),
+            CwModePrefs(squelchMode = CwSquelchMode.MANUAL, squelchLevelDb = -62),
         ).forEach { assertThat(CwModePrefs.decode(it.encode())).isEqualTo(it) }
     }
 
@@ -159,6 +168,87 @@ class CwModePrefsTest {
     }
 
     @Test
+    fun theSavedForm_carriesTheSquelchModeAndBothItsValues() {
+        val prefs = CwModePrefs(squelchMode = CwSquelchMode.SEMI, squelchMarginDb = 6, squelchLevelDb = -55)
+        assertThat(prefs.encode()).isEqualTo("wpm=20;fw=20;tone=650;sq=2;sqm=6;sql=-55")
+    }
+
+    @Test
+    fun decode_ofTheEarlierOnOffSwitch_keepsWhatTheOperatorChose() {
+        // Before the modes, squelch was saved as sq=1 (on) or sq=0 (off), with
+        // no margin or level. On becomes automatic; off stays off.
+        assertThat(CwModePrefs.decode("wpm=20;fw=20;tone=650;sq=1")).isEqualTo(CwModePrefs())
+        assertThat(CwModePrefs.decode("wpm=20;fw=20;tone=650;sq=0"))
+            .isEqualTo(CwModePrefs(squelchMode = CwSquelchMode.OFF))
+    }
+
+    @Test
+    fun decode_ofASquelchModeItDoesNotKnow_isAutomatic() {
+        assertThat(CwModePrefs.decode("sq=9").squelchMode).isEqualTo(CwSquelchMode.AUTO)
+        assertThat(CwModePrefs.decode("sq=-1").squelchMode).isEqualTo(CwSquelchMode.AUTO)
+    }
+
+    @Test
+    fun everySquelchMode_hasItsOwnSavedNumber() {
+        assertThat(CwModePrefs.SQUELCH_CODES.keys).containsExactlyElementsIn(CwSquelchMode.entries)
+        assertThat(CwModePrefs.SQUELCH_CODES.values.toSet()).hasSize(CwSquelchMode.entries.size)
+    }
+
+    @Test
+    fun squelchValues_areHeldInRange() {
+        val wild = CwModePrefs(squelchMarginDb = 500, squelchLevelDb = 12).normalized()
+        assertThat(wild.squelchMarginDb).isEqualTo(CwModePrefs.MAX_SQUELCH_MARGIN_DB)
+        assertThat(wild.squelchLevelDb).isEqualTo(CwModePrefs.MAX_SQUELCH_LEVEL_DB)
+
+        val low = CwModePrefs.decode("sqm=0;sql=-400")
+        assertThat(low.squelchMarginDb).isEqualTo(CwModePrefs.MIN_SQUELCH_MARGIN_DB)
+        assertThat(low.squelchLevelDb).isEqualTo(CwModePrefs.MIN_SQUELCH_LEVEL_DB)
+    }
+
+    @Test
+    fun theDefaultSemiAutomaticMargin_isTheAutomaticOne() {
+        // Switching from automatic to semi-automatic must change nothing until
+        // the operator moves the margin.
+        assertThat(CwModePrefs.DEFAULT_SQUELCH_MARGIN_DB.toDouble()).isEqualTo(CwConfig.AUTO_SQUELCH_MARGIN_DB)
+        assertThat(CwModePrefs.DEFAULT_SQUELCH_LEVEL_DB.toDouble()).isEqualTo(CwConfig.DEFAULT_SQUELCH_LEVEL_DB)
+    }
+
+    // ---- squelch labels ----
+
+    @Test
+    fun thePicker_listsEveryMode_automaticFirst() {
+        assertThat(SQUELCH_MODE_ORDER).containsExactlyElementsIn(CwSquelchMode.entries)
+        assertThat(SQUELCH_MODE_ORDER.first()).isEqualTo(CwSquelchMode.AUTO)
+        assertThat(SQUELCH_MODE_ORDER.map(::squelchModeName))
+            .containsExactly("Automatic", "Semi-automatic", "Manual", "Off").inOrder()
+    }
+
+    @Test
+    fun everyMode_saysWhatItDoes() {
+        val descriptions = CwSquelchMode.entries.map(::squelchModeDescription)
+        assertThat(descriptions.toSet()).hasSize(CwSquelchMode.entries.size)
+        descriptions.forEach { assertThat(it).isNotEmpty() }
+    }
+
+    @Test
+    fun dbLabels_useARealMinusSign_andRound() {
+        assertThat(dbLabel(-42.4)).isEqualTo("−42 dB")
+        assertThat(dbLabel(-0.2)).isEqualTo("0 dB")
+        assertThat(dbLabel(0.0)).isEqualTo("0 dB")
+        assertThat(dbLabel(3.6)).isEqualTo("4 dB")
+    }
+
+    @Test
+    fun theLiveReadout_givesTheToneTheFloorTheGapAndTheState() {
+        assertThat(squelchReadout(levelDb = -24.2, noiseFloorDb = -41.0, open = true))
+            .isEqualTo("Tone −24 dB · noise floor −41 dB · 17 dB above · open")
+        assertThat(squelchReadout(levelDb = -40.0, noiseFloorDb = -41.0, open = false))
+            .isEqualTo("Tone −40 dB · noise floor −41 dB · 1 dB above · closed")
+        // A tone momentarily under the floor it is tracked against is 0 above, not negative.
+        assertThat(squelchReadout(levelDb = -45.0, noiseFloorDb = -41.0, open = false)).contains(" 0 dB above ")
+    }
+
+    @Test
     fun decode_withASpeedButNoTextSpeed_leavesFarnsworthOff() {
         assertThat(CwModePrefs.decode("wpm=30")).isEqualTo(CwModePrefs(charWpm = 30, farnsworthWpm = 30))
     }
@@ -171,7 +261,7 @@ class CwModePrefsTest {
                 charWpm = CwModePrefs.MAX_WPM,
                 farnsworthWpm = CwModePrefs.MIN_WPM,
                 toneHz = CwModePrefs.MAX_TONE_HZ,
-                squelch = false,
+                squelchMode = CwSquelchMode.OFF,
             ),
         )
     }
@@ -206,7 +296,7 @@ class CwModePrefsTest {
             readConfig = { key, onValue -> onValue(table[key]) },
             writeConfig = { key, value -> table[key] = value },
         )
-        val prefs = CwModePrefs(charWpm = 22, farnsworthWpm = 22, toneHz = 700, squelch = false)
+        val prefs = CwModePrefs(charWpm = 22, farnsworthWpm = 22, toneHz = 700, squelchMode = CwSquelchMode.OFF)
 
         store.save(prefs)
 

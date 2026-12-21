@@ -127,9 +127,11 @@ class CwModemTest {
 
     // --- Squelch ------------------------------------------------------------
 
+    // The squelch itself — noise, weak signals, the modes — is CwSquelchTest's.
+
     @Test
     fun squelch_suppresses_idle_channel() {
-        val cfg = CwConfig(charWpm = 20, squelch = true)
+        val cfg = CwConfig(charWpm = 20) // automatic squelch, the default
         // Pure silence must not print anything.
         val silence = FloatArray(cfg.sampleRate) // 1 s of zeros
         assertThat(CwDecoder(cfg).process(silence)).isEmpty()
@@ -137,7 +139,7 @@ class CwModemTest {
 
     @Test
     fun squelch_disabled_still_decodes_a_clean_signal() {
-        val cfg = CwConfig(charWpm = 20, farnsworthWpm = 20, squelch = false)
+        val cfg = CwConfig(charWpm = 20, farnsworthWpm = 20, squelchMode = CwSquelchMode.OFF)
         assertThat(roundTrip("DE KS3CKC", cfg)).contains("DE KS3CKC")
     }
 

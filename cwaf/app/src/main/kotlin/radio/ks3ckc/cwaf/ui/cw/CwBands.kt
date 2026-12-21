@@ -42,15 +42,20 @@ import radio.ks3ckc.cwaf.ui.components.FT8AFBottomSheet
 import radio.ks3ckc.cwaf.ui.components.formatMhz
 import radio.ks3ckc.cwaf.ui.components.selectBandIndex
 
-/** One amateur band and the dial frequency the band picker tunes to on it. */
-internal data class CwBand(val name: String, val dialHz: Long)
+/**
+ * One amateur band, the dial frequency the band picker tunes to on it, and its
+ * edges ([lowHz]..[highHz], the widest allocation of any region — the same
+ * limits the chassis names the band by). The edges keep the dial steppers on
+ * the band; they are not a band plan and say nothing about where CW is allowed.
+ */
+internal data class CwBand(val name: String, val dialHz: Long, val lowHz: Long, val highHz: Long)
 
 /**
  * The bands the picker offers, each with a dial frequency to start on: the
  * band's CW QRP centre of activity in the IARU Region 1 HF band plan (6m: the
  * CW calling frequency). They are places to start listening, not a band plan —
- * the operator tunes from there with the rig's VFO, and the app follows the
- * dial when rig control is connected.
+ * the operator tunes from there with the rig's VFO or the Operate screen's
+ * dial steppers, and the app follows the dial when rig control is connected.
  *
  * These are dial frequencies in the chassis' sense: the rig is put in USB, the
  * waterfall shows the 3 kHz above the dial, and a keyed tone goes out at dial +
@@ -63,23 +68,30 @@ internal data class CwBand(val name: String, val dialHz: Long)
  * together.
  */
 internal val CW_BANDS: List<CwBand> = listOf(
-    CwBand("160m", 1_836_000),
-    CwBand("80m", 3_560_000),
-    CwBand("40m", 7_030_000),
-    CwBand("30m", 10_116_000),
-    CwBand("20m", 14_060_000),
-    CwBand("17m", 18_086_000),
-    CwBand("15m", 21_060_000),
-    CwBand("12m", 24_906_000),
-    CwBand("10m", 28_060_000),
-    CwBand("6m", 50_090_000),
+    CwBand("160m", 1_836_000, 1_800_000, 2_000_000),
+    CwBand("80m", 3_560_000, 3_500_000, 4_000_000),
+    CwBand("40m", 7_030_000, 7_000_000, 7_300_000),
+    CwBand("30m", 10_116_000, 10_100_000, 10_150_000),
+    CwBand("20m", 14_060_000, 14_000_000, 14_350_000),
+    CwBand("17m", 18_086_000, 18_068_000, 18_168_000),
+    CwBand("15m", 21_060_000, 21_000_000, 21_450_000),
+    CwBand("12m", 24_906_000, 24_890_000, 24_990_000),
+    CwBand("10m", 28_060_000, 28_000_000, 29_700_000),
+    CwBand("6m", 50_090_000, 50_000_000, 54_000_000),
 )
 
 /** The chassis' name for the band [dialHz] is in, e.g. "20m". */
 internal fun bandNameOf(dialHz: Long): String = BaseRigOperation.getMeterFromFreq(dialHz)
 
-/** The Operate screen's band readout, e.g. "14.060 MHz · 20m". */
+/** The dial frequency and its band in one line, e.g. "14.060 MHz · 20m" — how a screen reader hears the readout. */
 internal fun cwBandLabel(dialHz: Long): String = "${formatMhz(dialHz)} MHz · ${bandNameOf(dialHz)}"
+
+/** The Operate readout's top line: the dial frequency in MHz, e.g. "14.060". */
+internal fun dialMhzLabel(dialHz: Long): String = formatMhz(dialHz)
+
+/** The Operate readout's caption under the frequency, e.g. "MHz · 20m" ("MHz" alone off the amateur bands). */
+internal fun dialBandCaption(dialHz: Long): String =
+    bandNameOf(dialHz).let { band -> if (band.isBlank()) "MHz" else "MHz · $band" }
 
 /** The picker entry for the band [dialHz] is in, or null when it is on none of them. */
 internal fun cwBandOf(dialHz: Long): CwBand? {
@@ -176,8 +188,9 @@ internal fun CwBandSheet(
             Text(
                 "Each band opens with the dial on its CW QRP frequency; the waterfall shows the " +
                     "3 kHz above it. With rig control connected the rig follows (in USB), and the " +
-                    "readout tracks the VFO as you tune. Without it, this sets the band your QSOs " +
-                    "are logged on.",
+                    "readout tracks the VFO as you tune. The – and + beside the readout move the " +
+                    "dial 1 kHz at a time. Without rig control, this sets the band your QSOs are " +
+                    "logged on.",
                 color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp),
             )
         }

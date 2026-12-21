@@ -3,6 +3,7 @@ package radio.ks3ckc.cwaf.ui.cw
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import radio.ks3ckc.cwaf.cw.CwEngine
+import radio.ks3ckc.cwaf.cw.CwSquelchMode
 
 /**
  * Covers how [CwAppState] loads and changes the CW settings (speed, tone, …):
@@ -82,8 +83,30 @@ class CwAppStateModeTest {
     @Test
     fun turningSquelchOff_reachesTheModem() {
         val state = stateWith(FakePrefsStore())
-        state.updateMode { it.copy(squelch = false) }
-        assertThat(state.engine.config.squelch).isFalse()
+        state.updateMode { it.copy(squelchMode = CwSquelchMode.OFF) }
+        assertThat(state.engine.config.squelchMode).isEqualTo(CwSquelchMode.OFF)
+    }
+
+    @Test
+    fun theSemiAutomaticMargin_reachesTheModem_andIsSaved() {
+        val store = FakePrefsStore()
+        val state = stateWith(store)
+
+        state.updateMode { it.copy(squelchMode = CwSquelchMode.SEMI, squelchMarginDb = 6) }
+
+        assertThat(state.engine.config.squelchMode).isEqualTo(CwSquelchMode.SEMI)
+        assertThat(state.engine.config.squelchOpenMarginDb).isEqualTo(6.0)
+        assertThat(store.saved).isEqualTo(CwModePrefs(squelchMode = CwSquelchMode.SEMI, squelchMarginDb = 6))
+    }
+
+    @Test
+    fun theManualLevel_reachesTheModem() {
+        val state = stateWith(FakePrefsStore())
+
+        state.updateMode { it.copy(squelchMode = CwSquelchMode.MANUAL, squelchLevelDb = -55) }
+
+        assertThat(state.engine.config.squelchMode).isEqualTo(CwSquelchMode.MANUAL)
+        assertThat(state.engine.config.squelchLevelDb).isEqualTo(-55.0)
     }
 
     @Test
@@ -129,7 +152,7 @@ class CwAppStateModeTest {
 
     @Test
     fun savedSettings_areAppliedToTheModem_onLoad() {
-        val saved = CwModePrefs(charWpm = 15, farnsworthWpm = 10, toneHz = 720, squelch = false)
+        val saved = CwModePrefs(charWpm = 15, farnsworthWpm = 10, toneHz = 720, squelchMode = CwSquelchMode.OFF)
         val state = stateWith(FakePrefsStore(saved)).apply { loadMode() }
 
         assertThat(state.mode).isEqualTo(saved)
@@ -137,7 +160,7 @@ class CwAppStateModeTest {
         assertThat(config.charWpm).isEqualTo(15)
         assertThat(config.farnsworthWpm).isEqualTo(10)
         assertThat(config.toneHz).isEqualTo(720.0)
-        assertThat(config.squelch).isFalse()
+        assertThat(config.squelchMode).isEqualTo(CwSquelchMode.OFF)
     }
 
     @Test

@@ -189,6 +189,10 @@ class ComposeMainActivity : AppCompatActivity() {
                 val cwPrefsStore = remember {
                     radio.ks3ckc.cwaf.ui.cw.configCwPrefsStore(mainViewModel.databaseOpr)
                 }
+                // The operator's macros, there too.
+                val cwMacroStore = remember {
+                    radio.ks3ckc.cwaf.ui.cw.configCwMacroStore(mainViewModel.databaseOpr)
+                }
                 Crossfade(
                     targetState = showSplash,
                     animationSpec = tween(durationMillis = 360),
@@ -199,7 +203,9 @@ class ComposeMainActivity : AppCompatActivity() {
                             onSplashComplete = { showSplash = false }
                         )
                     } else {
-                        radio.ks3ckc.cwaf.ui.cw.CwafApp(cwEngine, callsignStore, cwPrefsStore, mainViewModel)
+                        radio.ks3ckc.cwaf.ui.cw.CwafApp(
+                            cwEngine, callsignStore, cwPrefsStore, mainViewModel, cwMacroStore,
+                        )
                     }
                 }
 

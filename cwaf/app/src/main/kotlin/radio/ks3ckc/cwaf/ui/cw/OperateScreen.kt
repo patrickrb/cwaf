@@ -1,14 +1,20 @@
 package radio.ks3ckc.cwaf.ui.cw
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,11 +38,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,7 +84,11 @@ import java.util.TimeZone
 @Composable
 fun OperateScreen(state: CwAppState) {
     val engine = state.engine
-    val dialHz = rememberDialHz(state.mainViewModel?.mutableConfigLoaded)
+    // What the chassis reports — a band pick, or the rig's VFO — except just
+    // after a stepper press, when the frequency asked for is shown instead
+    // (see DialStepper).
+    val reportedHz = rememberDialHz(state.mainViewModel?.mutableConfigLoaded)
+    val dialHz = state.dial?.dialHz(reportedHz) ?: reportedHz
     // Real transmit state from the engine's TX backend (true while an over is on
     // the air), so the TX pane, banner and TX/STOP button reflect the actual rig
     // keying rather than a UI-only toggle.
@@ -95,9 +114,12 @@ fun OperateScreen(state: CwAppState) {
                 Text("UTC $utc", color = TextMuted, fontSize = 13.sp, fontFamily = GeistMonoFamily)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // RX while the decoder is printing; SQL while the squelch holds
+                // it shut, so an empty RX pane has a visible reason.
+                val chip = rxChip(engine.listening, engine.squelchOpen, state.mode.squelchMode)
                 Chip(
-                    text = if (engine.listening) "RX" else "IDLE",
-                    dot = if (engine.listening) StatusConfirmed else TextFaint,
+                    text = chip.label,
+                    dot = if (chip == RxChip.RX) StatusConfirmed else TextFaint,
                     bg = BgSurface, fg = TextMuted, border = true,
                 )
                 Box(
@@ -192,10 +214,17 @@ fun OperateScreen(state: CwAppState) {
 
         // ---- Macro grid (4 x 2) ----
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            state.macros.chunked(4).forEach { rowMacros ->
+            // A tap loads the macro into the keyer; holding one opens it in the
+            // editor. Hold, not a second tap or a button, so an over is never
+            // interrupted by an editor opened by accident.
+            state.macros.withIndex().chunked(4).forEach { rowMacros ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    rowMacros.forEach { m ->
-                        MacroButton(m, Modifier.weight(1f)) { state.txPreview = state.expand(m.text) }
+                    rowMacros.forEach { (slot, m) ->
+                        MacroButton(
+                            m, Modifier.weight(1f),
+                            onClick = { state.txPreview = state.expand(m.text) },
+                            onHold = { state.editingMacro = slot },
+                        )
                     }
                 }
             }
@@ -219,18 +248,39 @@ fun OperateScreen(state: CwAppState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The dial frequency, live from the chassis: it follows a pick in
-            // the band sheet and the rig's VFO. Tapping opens the sheet — not
-            // while keyed, since a band change would move the rig mid-over.
+            // the band sheet and the rig's VFO. Tapping the readout opens the
+            // sheet; the – and + either side move the dial 1 kHz at a time and
+            // repeat while held, for working along a band's CW segment without
+            // reaching for the rig. None of it while keyed: it would move the
+            // rig mid-over.
+            val dial = state.dial
             Row(
                 Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
-                    .background(BgSurface).border(1.dp, Border, RoundedCornerShape(12.dp))
-                    .clickable(enabled = state.mainViewModel != null && !txOn) { state.bandSheetOpen = true }
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .background(BgSurface).border(1.dp, Border, RoundedCornerShape(12.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("BAND", color = TextFaint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                Text(cwBandLabel(dialHz), color = TextPrimary, fontSize = 14.sp, fontFamily = GeistMonoFamily)
+                DialStepButton("–", DIAL_DOWN_DESCRIPTION, enabled = dial != null && !txOn) {
+                    dial?.step(-1, reportedHz)
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clickable(enabled = state.mainViewModel != null && !txOn) { state.bandSheetOpen = true }
+                        .semantics(mergeDescendants = true) { contentDescription = "Band, ${cwBandLabel(dialHz)}" },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        dialMhzLabel(dialHz), color = TextPrimary, fontSize = 14.sp, fontFamily = GeistMonoFamily,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    )
+                    Text(
+                        dialBandCaption(dialHz), color = TextFaint, fontSize = 9.sp, fontFamily = GeistMonoFamily,
+                        maxLines = 1, softWrap = false,
+                    )
+                }
+                DialStepButton("+", DIAL_UP_DESCRIPTION, enabled = dial != null && !txOn) {
+                    dial?.step(1, reportedHz)
+                }
             }
             // Dev self-test button so decode is visible without a rig
             Box(
@@ -297,6 +347,11 @@ internal const val WATERFALL_TEST_TAG = "cw-waterfall"
  * The waterfall, spanning 0..[CwEngine.DISPLAY_MAX_HZ]. A tap reports its
  * position to [onTune] as a 0..1 fraction of the width, which the caller turns
  * into the new tone (see [toneForWaterfallTap]).
+ *
+ * The tune marker is a bracket, not a line through the tone: an amber band as
+ * wide as the decoder's passband with an edge either side and a pointer on top.
+ * The signal being copied shows between the edges instead of hiding under the
+ * marker, and what falls inside the bracket is what the decoder hears.
  */
 @Composable
 private fun Waterfall(engine: CwEngine, modifier: Modifier, onTune: (fraction: Float) -> Unit) {
@@ -315,6 +370,7 @@ private fun Waterfall(engine: CwEngine, modifier: Modifier, onTune: (fraction: F
         },
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            drawRect(WaterfallBackground)
             val rows = history.toList()
             if (rows.isNotEmpty()) {
                 val rowH = size.height / MAX_ROWS
@@ -323,17 +379,34 @@ private fun Waterfall(engine: CwEngine, modifier: Modifier, onTune: (fraction: F
                     val bins = col.size
                     val cellW = size.width / bins
                     for (b in 0 until bins) {
-                        val m = col[b]
-                        if (m > 0.06f) {
-                            val c = if (m < 0.5f) lerp(BgSurface, Signal, m * 2f)
-                            else lerp(Signal, Color.White, (m - 0.5f) * 2f)
-                            drawRect(c.copy(alpha = 0.9f), Offset(b * cellW, y), androidx.compose.ui.geometry.Size(cellW + 0.5f, rowH + 0.5f))
+                        val level = col[b]
+                        if (level > WATERFALL_MIN_LEVEL) {
+                            drawRect(waterfallColor(level), Offset(b * cellW, y), Size(cellW + 0.5f, rowH + 0.5f))
                         }
                     }
                 }
             }
-            // single keying-tone tuning cursor
-            drawRect(Signal.copy(alpha = 0.85f), Offset(size.width * engine.toneFraction, 0f), androidx.compose.ui.geometry.Size(1.5f, size.height))
+
+            val config = engine.config
+            val marker = tuneMarker(config.toneHz, config.detectorHalfWidthHz, CwEngine.DISPLAY_MAX_HZ, size.width)
+            val edge = TUNE_MARKER_EDGE.toPx()
+            drawRect(
+                TuneMarkerColor.copy(alpha = 0.16f),
+                Offset(marker.passbandLeft, 0f), Size(marker.passbandRight - marker.passbandLeft, size.height),
+            )
+            drawRect(TuneMarkerColor, Offset(marker.passbandLeft - edge, 0f), Size(edge, size.height))
+            drawRect(TuneMarkerColor, Offset(marker.passbandRight, 0f), Size(edge, size.height))
+            // The pointer: a filled triangle on the top edge, its tip on the tone.
+            val half = TUNE_MARKER_POINTER.toPx() / 2f
+            drawPath(
+                Path().apply {
+                    moveTo(marker.centerX - half, 0f)
+                    lineTo(marker.centerX + half, 0f)
+                    lineTo(marker.centerX, half * 1.6f)
+                    close()
+                },
+                TuneMarkerColor,
+            )
         }
         Row(
             Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 6.dp, vertical = 3.dp),
@@ -342,7 +415,7 @@ private fun Waterfall(engine: CwEngine, modifier: Modifier, onTune: (fraction: F
             // Evenly spaced from the left edge (0 Hz) to the right (3000 Hz), so
             // each label sits over the frequency it names.
             listOf("0", "500", "1000", "1500", "2000", "2500", "3000").forEach {
-                Text(it, color = TextFaint, fontSize = 9.sp, fontFamily = GeistMonoFamily)
+                Text(it, color = WaterfallLabel, fontSize = 9.sp, fontFamily = GeistMonoFamily)
             }
         }
     }
@@ -396,16 +469,66 @@ private fun EntryField(label: String, value: String, valueColor: Color, modifier
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MacroButton(m: CwMacro, modifier: Modifier, onClick: () -> Unit) {
+private fun MacroButton(m: CwMacro, modifier: Modifier, onClick: () -> Unit, onHold: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
     Column(
         modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(BgSurface2)
-            .border(1.dp, Border, RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+            .border(1.dp, Border, RoundedCornerShape(10.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClickLabel = "Edit macro",
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onHold()
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(m.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(m.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(m.key, color = TextFaint, fontSize = 9.sp, fontFamily = GeistMonoFamily)
+    }
+}
+
+/** What a screen reader calls the dial steppers; UI tests find them by it too. */
+internal const val DIAL_DOWN_DESCRIPTION = "Dial down 1 kHz"
+internal const val DIAL_UP_DESCRIPTION = "Dial up 1 kHz"
+
+/**
+ * One end of the dial readout: a press calls [onStep] once, and holding it
+ * calls [onStep] again after [DIAL_REPEAT_DELAY_MS] and then every
+ * [DIAL_REPEAT_INTERVAL_MS] until it is let go.
+ */
+@Composable
+private fun DialStepButton(label: String, description: String, enabled: Boolean, onStep: () -> Unit) {
+    val currentOnStep by rememberUpdatedState(onStep)
+    Box(
+        Modifier.width(36.dp).fillMaxHeight()
+            // One button to a screen reader, named for what it does, not "+".
+            .clearAndSetSemantics {
+                role = Role.Button
+                contentDescription = description
+                if (enabled) onClick { currentOnStep(); true }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown()
+                    currentOnStep()
+                    var wait = DIAL_REPEAT_DELAY_MS
+                    // waitForUpOrCancellation answers when the finger lifts or
+                    // the gesture is taken away; the timeout means still held.
+                    while (withTimeoutOrNull(wait) { waitForUpOrCancellation(); true } == null) {
+                        currentOnStep()
+                        wait = DIAL_REPEAT_INTERVAL_MS
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (enabled) Signal else TextDim, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -429,3 +552,7 @@ private fun utcNow(): String {
 }
 
 private const val MAX_ROWS = 44
+
+/** The tune marker's passband edges, and the pointer above the tone. */
+private val TUNE_MARKER_EDGE = 1.5.dp
+private val TUNE_MARKER_POINTER = 11.dp

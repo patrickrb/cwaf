@@ -48,17 +48,22 @@ data class CwMacro(val name: String, val key: String, val text: String)
  * The operator's own callsign is persisted in [callsignStore] (the app's
  * config table); [myCall] mirrors it as observable state. The CW settings
  * (speed, Farnsworth, tone, squelch) are persisted in [prefsStore] and mirrored
- * by [mode].
+ * by [mode]. The macros are persisted in [macroStore] and mirrored by [macros].
  *
  * [mainViewModel] is the chassis view model the inherited Radio & Audio
  * settings screen and the band picker drive the rig through. It is null in
  * tests and previews, where both are hidden.
+ *
+ * [dial] is the Operate screen's dial steppers; null (and the steppers
+ * disabled) when there is no chassis to tune.
  */
 class CwAppState(
     val engine: CwEngine,
     private val callsignStore: CallsignStore,
     private val prefsStore: CwPrefsStore = InMemoryCwPrefsStore(),
     val mainViewModel: MainViewModel? = null,
+    private val macroStore: CwMacroStore = InMemoryCwMacroStore(),
+    val dial: DialStepper? = mainViewModel?.let(::chassisDialStepper),
 ) {
     val sidetone = CwSidetonePlayer()
 
@@ -152,18 +157,42 @@ class CwAppState(
     var rcvdExchange by mutableStateOf("")
     var txPreview by mutableStateOf("")
 
-    // CW macros. {AR}/{SK}/{BT} expand to the run-together prosigns the keyer
-    // sends as a single character. CW convention uses "73", "TU", "GM/GA/GE".
-    val macros = mutableStateListOf(
-        CwMacro("CQ", "F1", "CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} K"),
-        CwMacro("ANS", "F2", "{CALL} DE {MYCALL} {MYCALL} K"),
-        CwMacro("RST", "F3", "{CALL} DE {MYCALL} UR {RST} {RST} = HW CPY? {CALL} DE {MYCALL} K"),
-        CwMacro("TU", "F4", "{CALL} TU 73 DE {MYCALL} {SK}"),
-        CwMacro("AGN", "F5", "{CALL} AGN AGN DE {MYCALL} K"),
-        CwMacro("MY", "F6", "DE {MYCALL} {MYCALL}"),
-        CwMacro("QRZ", "F7", "QRZ DE {MYCALL} K"),
-        CwMacro("73", "F8", "{CALL} TU GL 73 {SK}"),
-    )
+    /**
+     * The macros, one per slot. Starts as [DEFAULT_CW_MACROS] and is replaced
+     * by the saved set once [loadMacros]' read completes.
+     */
+    var macros by mutableStateOf(DEFAULT_CW_MACROS)
+        private set
+
+    // Same shape as the settings and the callsign: a late answer from the
+    // store must not undo an edit made in the meantime.
+    private val macrosLock = Any()
+    private var macrosEdited = false
+
+    /** Ask the store for the saved macros and show them when they arrive. */
+    fun loadMacros() {
+        macroStore.load { saved ->
+            synchronized(macrosLock) {
+                if (!macrosEdited) macros = saved
+            }
+        }
+    }
+
+    /** Replace the macro in slot [index] with [edited] and save the set. */
+    fun updateMacro(index: Int, edited: CwMacro) {
+        val next = synchronized(macrosLock) {
+            if (index !in macros.indices || macros[index] == edited) return
+            macrosEdited = true
+            macros.toMutableList().also { it[index] = edited }.also { macros = it }
+        }
+        macroStore.save(next)
+    }
+
+    /**
+     * The slot of the macro open in the editor, or null. Set by holding a macro
+     * on Operate or on the Macros screen; the editor is hosted by [CwafApp].
+     */
+    var editingMacro by mutableStateOf<Int?>(null)
 
     val log = mutableStateListOf<CwLogEntry>()
 
@@ -220,8 +249,9 @@ enum class CwTab { OPERATE, TRAINER, MACROS, LOG, SETTINGS }
  * handed in as a value because the read is asynchronous: [CwAppState.myCall] is
  * observable state, so the saved callsign appears when the read completes, even
  * if that is after the first composition. [prefsStore] persists the CW settings
- * the same way. [mainViewModel] gives the Radio & Audio settings and the band
- * picker the chassis they drive (see [CwAppState.mainViewModel]).
+ * and [macroStore] the macros the same way. [mainViewModel] gives the Radio &
+ * Audio settings, the band picker and the dial steppers the chassis they drive
+ * (see [CwAppState.mainViewModel]).
  */
 @Composable
 fun CwafApp(
@@ -229,14 +259,17 @@ fun CwafApp(
     callsignStore: CallsignStore,
     prefsStore: CwPrefsStore = InMemoryCwPrefsStore(),
     mainViewModel: MainViewModel? = null,
+    macroStore: CwMacroStore = InMemoryCwMacroStore(),
 ) {
-    val state = remember(engine, callsignStore, prefsStore, mainViewModel) {
-        CwAppState(engine, callsignStore, prefsStore, mainViewModel)
+    val state = remember(engine, callsignStore, prefsStore, mainViewModel, macroStore) {
+        CwAppState(engine, callsignStore, prefsStore, mainViewModel, macroStore)
     }
     LaunchedEffect(state) {
         state.loadMyCall()
         state.loadMode()
+        state.loadMacros()
     }
+    DialHoldEffect(state.dial)
     var tab by rememberSaveable { mutableStateOf(CwTab.OPERATE) }
     val insets = WindowInsets.systemBars.asPaddingValues()
 
@@ -267,10 +300,14 @@ fun CwafApp(
                 currentDialHz = rememberDialHz(mainViewModel.mutableConfigLoaded),
                 onDismiss = { state.bandSheetOpen = false },
                 onSelect = { band ->
+                    // A pick replaces whatever a stepper press was still holding.
+                    state.dial?.settle()
                     selectCwBand(mainViewModel, context, band)
                     state.bandSheetOpen = false
                 },
             )
         }
+        // Opened by holding a macro on Operate or on the Macros screen.
+        MacroEditor(state)
     }
 }

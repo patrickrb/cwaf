@@ -1,9 +1,11 @@
 package radio.ks3ckc.cwaf.ui.cw
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -34,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -292,16 +295,31 @@ private fun DeleteLogEntryPrompt(entry: CwLogEntry, onCancel: () -> Unit, onConf
 }
 
 // ---------------- MACROS ----------------
+
+/**
+ * The macro list. A tap loads a macro into the keyer; holding one opens it in
+ * the editor ([MacroEditor], hosted by [CwafApp]) — the same two gestures as
+ * the macro buttons on Operate.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MacrosScreen(state: CwAppState) {
+    val haptics = LocalHapticFeedback.current
     Column(Modifier.fillMaxSize().background(BgApp)) {
-        ScreenTitle("Macros", "Tap a macro to load it into the keyer buffer. Variables fill in at send time.")
+        ScreenTitle("Macros", MACROS_SUBTITLE)
         LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.macros) { m ->
+            itemsIndexed(state.macros) { slot, m ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BgSurface)
                         .border(1.dp, Border, RoundedCornerShape(12.dp))
-                        .clickable { state.txPreview = state.expand(m.text) }.padding(12.dp),
+                        .combinedClickable(
+                            onClick = { state.txPreview = state.expand(m.text) },
+                            onLongClickLabel = "Edit macro",
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                state.editingMacro = slot
+                            },
+                        ).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(
@@ -313,6 +331,107 @@ fun MacrosScreen(state: CwAppState) {
                         Text(m.text, color = TextMuted, fontSize = 12.sp, fontFamily = GeistMonoFamily, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The macro editor: a modal over whichever screen a macro was held on, open
+ * while [CwAppState.editingMacro] names a slot. [modal] is how it is put in
+ * front of the screen (see [ModalHost]).
+ */
+@Composable
+internal fun MacroEditor(state: CwAppState, modal: ModalHost = DialogModalHost) {
+    val slot = state.editingMacro ?: return
+    val macro = state.macros.getOrNull(slot) ?: return
+    val close = { state.editingMacro = null }
+    modal(close) {
+        EditMacroForm(
+            macro = macro,
+            default = DEFAULT_CW_MACROS.getOrNull(slot),
+            preview = { text -> state.expand(text) },
+            onDismiss = close,
+            onSave = { edited ->
+                state.updateMacro(slot, edited)
+                close()
+            },
+        )
+    }
+}
+
+/**
+ * The body of the macro editor: the name on the button and the text it sends.
+ * [preview] turns the text into what would go out right now, shown under the
+ * field. "Default" puts the slot's original macro back in the fields; nothing
+ * is saved until Save.
+ */
+@Composable
+private fun EditMacroForm(
+    macro: CwMacro,
+    default: CwMacro?,
+    preview: (String) -> String,
+    onDismiss: () -> Unit,
+    onSave: (CwMacro) -> Unit,
+) {
+    var name by remember { mutableStateOf(macro.name) }
+    var text by remember { mutableStateOf(macro.text) }
+    val edited = editedMacro(macro, name, text)
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = TextPrimary,
+        unfocusedTextColor = TextPrimary,
+        cursorColor = Accent,
+        focusedBorderColor = Accent,
+        unfocusedBorderColor = BorderStrong,
+        focusedLabelColor = Accent,
+        unfocusedLabelColor = TextMuted,
+    )
+    val caps = KeyboardOptions(
+        capitalization = KeyboardCapitalization.Characters,
+        autoCorrectEnabled = false,
+        keyboardType = KeyboardType.Ascii,
+    )
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BgSurface2).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Edit macro ${macro.key}", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        OutlinedTextField(
+            value = name, onValueChange = { name = it.uppercase().take(MACRO_NAME_MAX) },
+            label = { Text("Name") }, singleLine = true, isError = name.isBlank(),
+            colors = fieldColors, keyboardOptions = caps,
+            textStyle = TextStyle(fontFamily = GeistMonoFamily, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = text, onValueChange = { text = it.uppercase().replace('\n', ' ').take(MACRO_TEXT_MAX) },
+            label = { Text("Text") }, isError = text.isBlank(), minLines = 2, maxLines = 4,
+            colors = fieldColors, keyboardOptions = caps,
+            textStyle = TextStyle(fontFamily = GeistMonoFamily, fontSize = 14.sp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(MACRO_TOKEN_HELP, color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp)
+        if (edited != null) {
+            Text(
+                "Sends: ${preview(edited.text)}",
+                color = TextFaint, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = GeistMonoFamily,
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (default != null) {
+                TextButton(
+                    onClick = {
+                        name = default.name
+                        text = default.text
+                    },
+                ) { Text("Default", color = TextMuted) }
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onDismiss) { Text("Cancel", color = TextMuted) }
+            TextButton(onClick = { edited?.let(onSave) }, enabled = edited != null) {
+                Text("Save", color = if (edited != null) Accent else TextFaint, fontWeight = FontWeight.SemiBold)
             }
         }
     }
