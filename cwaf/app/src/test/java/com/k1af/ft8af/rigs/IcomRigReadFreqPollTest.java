@@ -1,0 +1,382 @@
+package com.k1af.ft8af.rigs;
+
+import static com.google.common.truth.Truth.assertThat;
+
+import com.k1af.ft8af.connector.BaseRigConnector;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Covers {@link IcomRig#runReadFreqTick()} — the tick body of the rig's own
+ * frequency poll — and what the constructor schedules.
+ *
+ * <p>Ported from FT8AF (its issue #753): the app could command an IC-705, but
+ * turning the VFO on the rig did not move the app. {@code IcomRig} had no
+ * CAT-side frequency poll of its own — every other CAT rig class runs one — and
+ * relied entirely on {@link CatLiveness}'s 3 s liveness probe, which stops hard
+ * on an 8 s quiet timeout and so cannot be depended on to keep the app's dial
+ * in sync.
+ *
+ * <p>These tests pin the tick's decision contract using a fake connector that
+ * captures the CI-V bytes {@link IcomRig#readFreqFromRig()} sends:
+ * <ul>
+ *   <li>connected + PTT off &rarr; sends the 6-byte read-frequency frame,</li>
+ *   <li>connected + PTT on  &rarr; sends nothing (meters are handled by the
+ *       500 ms meter timer; polling frequency mid-TX would race it), and</li>
+ *   <li>disconnected         &rarr; sends nothing.</li>
+ * </ul>
+ *
+ * <p>No Android types are touched, so no Robolectric runner is needed.
+ */
+public class IcomRigReadFreqPollTest {
+
+    /** IC-705's factory address, matching the rest of the ICOM tests. */
+    private static final int IC705_CIV = 0xA4;
+
+    /** Arbitrary fixed "now" so the connect-settle gate needs no wall clock. */
+    private static final long T0 = 1_700_000_000_000L;
+
+    /**
+     * A tick far enough past {@link #T0} that the connect-settle window has
+     * elapsed, for tests whose subject is the PTT/connected decision rather
+     * than the gate itself.
+     */
+    private static final long T_SETTLED = T0 + IcomRig.READ_FREQ_CONNECT_SETTLE_MS;
+
+    /** CI-V read-frequency frame the app must send: FE FE A4 E0 03 FD. */
+    private static final byte[] READ_FREQ_FRAME = {
+            (byte) 0xFE, (byte) 0xFE, (byte) 0xA4, (byte) 0xE0,
+            (byte) 0x03, (byte) 0xFD
+    };
+
+    private CapturingConnector connector;
+    private IcomRig rig;
+
+    @Before
+    public void setUp() {
+        connector = new CapturingConnector();
+        // "newRig=true" avoids the oldVersion meter-suppression path, which is
+        // irrelevant to frequency polling but keeps this rig behaving like a
+        // modern IC-705 / IC-7300 / IC-9700.
+        // A scheduler that never runs anything: these tests drive the tick by
+        // hand, so no background thread can append to `sent` between a manual
+        // runReadFreqTick and its assertion. The scheduling tests below cover
+        // what the constructor schedules.
+        rig = new IcomRig(IC705_CIV, true, new IcomRig.PollScheduler() {
+            @Override
+            public IcomRig.Cancellable scheduleFixedDelay(Runnable task, long delayMs, long periodMs) {
+                return () -> { };
+            }
+
+            @Override
+            public IcomRig.Cancellable scheduleFixedRate(Runnable task, long delayMs, long periodMs) {
+                return () -> { };
+            }
+        });
+        rig.setConnector(connector);
+    }
+
+    @After
+    public void tearDown() {
+        rig.onDisconnecting();
+    }
+
+    @Test
+    public void connectedAndPttOff_sendsReadFreqFrame() {
+        connector.connected = true;
+        // PTT off: rig.isPttOn() is false out of the constructor.
+
+        // First tick observes the link coming up and starts the settle window;
+        // the second is past it, so the read goes out.
+        rig.runReadFreqTick(T0);
+        rig.runReadFreqTick(T_SETTLED);
+
+        assertThat(connector.sent).hasSize(1);
+        assertThat(connector.sent.get(0)).isEqualTo(READ_FREQ_FRAME);
+    }
+
+    @Test
+    public void disconnected_sendsNothing() {
+        // A dropped Wi-Fi link or an unplugged USB cable must not spam the
+        // absent connector with reads it can't deliver anyway.
+        connector.connected = false;
+
+        rig.runReadFreqTick(T0);
+        rig.runReadFreqTick(T_SETTLED);
+
+        assertThat(connector.sent).isEmpty();
+    }
+
+    @Test
+    public void firstTickAfterConnect_doesNotPollBeforeTheConnectHandshake() {
+        // The regression this gate exists for: the Timer's start delay runs
+        // from IcomRig construction, but the rig is built before the connector
+        // logs in, so the first tick always lands before setOperationBand's
+        // FA write (onConnected + 1500 ms + 800 ms). Reading there returns the
+        // rig's power-on dial, which onFreqChanged writes into the band the
+        // connect-time retune is about to send.
+        connector.connected = true;
+
+        rig.runReadFreqTick(T0);
+        rig.runReadFreqTick(T0 + IcomRig.READ_FREQ_CONNECT_SETTLE_MS - 1);
+
+        assertThat(connector.sent).isEmpty();
+    }
+
+    @Test
+    public void connectionFlagsAreVolatile() throws Exception {
+        // The tick reads both fields on the Timer thread; the writers are the
+        // connector I/O thread (connected) and the TX path (isPttOn). Without
+        // volatile there is no happens-before edge and a stale read is legal.
+        assertThat(java.lang.reflect.Modifier.isVolatile(
+                BaseRigConnector.class.getDeclaredField("connected").getModifiers())).isTrue();
+        assertThat(java.lang.reflect.Modifier.isVolatile(
+                BaseRig.class.getDeclaredField("isPttOn").getModifiers())).isTrue();
+        // The connector itself is set by MainViewModel after the constructor
+        // has already started the polls, from another thread.
+        assertThat(java.lang.reflect.Modifier.isVolatile(
+                BaseRig.class.getDeclaredField("connector").getModifiers())).isTrue();
+    }
+
+    @Test
+    public void reconnect_earnsAFreshSettleWindow() {
+        // A drop resets connectedSinceMs, so the link coming back does not
+        // inherit the previous session's elapsed window and poll immediately
+        // into the new connect handshake.
+        connector.connected = true;
+        rig.runReadFreqTick(T0);
+        connector.connected = false;
+        rig.runReadFreqTick(T0 + 10_000);
+
+        connector.connected = true;
+        rig.runReadFreqTick(T0 + 20_000);
+
+        assertThat(connector.sent).isEmpty();
+    }
+
+    @Test
+    public void tickSurvivesAnUncheckedExceptionFromTheTransport() {
+        // An unchecked exception out of a TimerTask kills the Timer thread, so
+        // one bad tick would end dial polling for the whole session. The tick
+        // has to swallow and log it instead.
+        connector.connected = true;
+        connector.throwOnSend = true;
+
+        rig.runReadFreqTick(T0);
+        rig.runReadFreqTick(T_SETTLED);
+
+        // Still ticking afterwards: the next poll is attempted, not skipped.
+        connector.throwOnSend = false;
+        rig.runReadFreqTick(T_SETTLED + 2000);
+        assertThat(countMatching(connector.sent, READ_FREQ_FRAME)).isEqualTo(1);
+    }
+
+    // -- mayPollDial (pure gate) ---------------------------------------------
+
+    private static final long SETTLE = IcomRig.READ_FREQ_CONNECT_SETTLE_MS;
+
+    @Test
+    public void mayPollDial_linkDown_isFalse() {
+        assertThat(IcomRig.mayPollDial(T0, 0L)).isFalse();
+    }
+
+    @Test
+    public void mayPollDial_settleWindowBoundaryIsInclusive() {
+        assertThat(IcomRig.mayPollDial(T0 + SETTLE - 1, T0)).isFalse();
+        assertThat(IcomRig.mayPollDial(T0 + SETTLE, T0)).isTrue();
+    }
+
+    @Test
+    public void mayPollDial_settleWindowCoversTheWholeConnectHandshake() {
+        // onConnected + 1500 ms (the posted setOperationBand) + 800 ms (its
+        // delayed FA write): the window must outlast that even when the push
+        // is never observed landing.
+        assertThat(SETTLE).isAtLeast(2_300L);
+        assertThat(IcomRig.mayPollDial(T0 + 2_300, T0)).isFalse();
+    }
+
+    @Test
+    public void connectedAndPttOn_sendsNothing() {
+        // The 500 ms meter timer handles SWR/ALC reads during TX. This poll
+        // deliberately skips: an unsolicited read-frequency mid-transmit can
+        // arrive coalesced with a meter reply and confuse the parser, and the
+        // rig can't turn its VFO while keyed anyway.
+        connector.connected = true;
+        rig.setPTT(true);
+
+        rig.runReadFreqTick(T0);
+        rig.runReadFreqTick(T_SETTLED);
+
+        // setPTT(true) itself writes a data-mode command on the connector, so
+        // filter to just the read-frequency frame we're guarding against.
+        assertThat(countMatching(connector.sent, READ_FREQ_FRAME)).isEqualTo(0);
+    }
+
+    @Test
+    public void directReadFreqFromRig_sendsFrameEvenWhenConnectorReportsDisconnected() {
+        // readFreqFromRig() itself only null-checks the connector — it does NOT
+        // gate on isConnected(). The tick above is what enforces the connected
+        // guard, so a caller that reaches straight in (CatLiveness during a
+        // brief link blip) still gets its write attempted. Pinning both halves
+        // catches an accidental extra guard slipped into readFreqFromRig.
+        connector.connected = false;
+
+        rig.readFreqFromRig();
+
+        assertThat(connector.sent).hasSize(1);
+        assertThat(connector.sent.get(0)).isEqualTo(READ_FREQ_FRAME);
+    }
+
+    @Test
+    public void onDisconnecting_isIdempotent() {
+        // MainViewModel.connectRig calls baseRig.onDisconnecting() before
+        // replacing the rig instance, and the test's own tearDown calls it
+        // again — cancelling an already-cancelled Timer is fine, but the null-
+        // out means a second call would NPE without the null-check the
+        // implementation added. Belt-and-braces: verify we can call it twice.
+        rig.onDisconnecting();
+        rig.onDisconnecting();
+    }
+
+    // -- what the constructor schedules ---------------------------------------
+
+    @Test
+    public void constructor_schedulesTheDialPollAtAFixedDelay() {
+        // The tick body being right is no use if nothing runs it. Fixed delay,
+        // not fixed rate: a rate would fire a burst of catch-up reads after a
+        // long tick or a device suspend.
+        RecordingScheduler scheduler = new RecordingScheduler();
+        IcomRig scheduled = new IcomRig(IC705_CIV, true, scheduler);
+        try {
+            assertThat(scheduler.fixedDelay).hasSize(1);
+            assertThat(scheduler.fixedDelay.get(0).delayMs).isEqualTo(IcomRig.READ_FREQ_START_DELAY_MS);
+            assertThat(scheduler.fixedDelay.get(0).periodMs).isEqualTo(IcomRig.READ_FREQ_PERIOD_MS);
+            // The meter poll keeps its fixed rate.
+            assertThat(scheduler.fixedRate).hasSize(1);
+        } finally {
+            scheduled.onDisconnecting();
+        }
+    }
+
+    @Test
+    public void scheduledDialPoll_runsTheTick() {
+        RecordingScheduler scheduler = new RecordingScheduler();
+        IcomRig scheduled = new IcomRig(IC705_CIV, true, scheduler);
+        CapturingConnector link = new CapturingConnector();
+        link.connected = true;
+        scheduled.setConnector(link);
+        try {
+            // The first run only opens the settle window, so nothing is sent
+            // yet; what it must do is notice the link is up.
+            assertThat(scheduled.connectedSinceMs()).isEqualTo(0L);
+            scheduler.fixedDelay.get(0).task.run();
+            assertThat(link.sent).isEmpty();
+        } finally {
+            scheduled.onDisconnecting();
+        }
+    }
+
+    @Test
+    public void onDisconnecting_cancelsBothPolls() {
+        // A reconnect builds a fresh IcomRig; the old one's polls must stop or
+        // they keep reading through the new rig's connector.
+        RecordingScheduler scheduler = new RecordingScheduler();
+        IcomRig scheduled = new IcomRig(IC705_CIV, true, scheduler);
+
+        scheduled.onDisconnecting();
+
+        assertThat(scheduler.fixedDelay.get(0).cancelled).isTrue();
+        assertThat(scheduler.fixedRate.get(0).cancelled).isTrue();
+    }
+
+    /** Records what was scheduled and whether it was cancelled; runs nothing by itself. */
+    private static final class RecordingScheduler implements IcomRig.PollScheduler {
+        static final class Entry implements IcomRig.Cancellable {
+            final Runnable task;
+            final long delayMs;
+            final long periodMs;
+            boolean cancelled = false;
+
+            Entry(Runnable task, long delayMs, long periodMs) {
+                this.task = task;
+                this.delayMs = delayMs;
+                this.periodMs = periodMs;
+            }
+
+            @Override
+            public void cancel() {
+                cancelled = true;
+            }
+        }
+
+        final List<Entry> fixedDelay = new ArrayList<>();
+        final List<Entry> fixedRate = new ArrayList<>();
+
+        @Override
+        public IcomRig.Cancellable scheduleFixedDelay(Runnable task, long delayMs, long periodMs) {
+            Entry e = new Entry(task, delayMs, periodMs);
+            fixedDelay.add(e);
+            return e;
+        }
+
+        @Override
+        public IcomRig.Cancellable scheduleFixedRate(Runnable task, long delayMs, long periodMs) {
+            Entry e = new Entry(task, delayMs, periodMs);
+            fixedRate.add(e);
+            return e;
+        }
+    }
+
+    /** Counts how many of {@code sent}'s payloads exactly equal {@code frame}. */
+    private static int countMatching(List<byte[]> sent, byte[] frame) {
+        int n = 0;
+        for (byte[] b : sent) {
+            if (b.length != frame.length) continue;
+            boolean same = true;
+            for (int i = 0; i < b.length; i++) {
+                if (b[i] != frame[i]) { same = false; break; }
+            }
+            if (same) n++;
+        }
+        return n;
+    }
+
+    /**
+     * Minimal {@link BaseRigConnector} that records every {@link #sendData}
+     * payload for assertion and lets the test flip {@link #isConnected()}
+     * without a real transport. No superclass wiring is used beyond what the
+     * base constructor sets up.
+     */
+    private static final class CapturingConnector extends BaseRigConnector {
+        final List<byte[]> sent = new ArrayList<>();
+        boolean connected = false;
+        /** Simulates a transport that throws an unchecked exception mid-write. */
+        boolean throwOnSend = false;
+
+        CapturingConnector() {
+            super(0 /* controlMode — unused by this test */);
+        }
+
+        @Override
+        public synchronized void sendData(byte[] data) {
+            if (throwOnSend) {
+                throw new IllegalStateException("transport exploded");
+            }
+            // Copy so a caller reusing its buffer can't retroactively change
+            // what we recorded.
+            byte[] copy = new byte[data.length];
+            System.arraycopy(data, 0, copy, 0, data.length);
+            sent.add(copy);
+        }
+
+        @Override
+        public boolean isConnected() {
+            return connected;
+        }
+    }
+}

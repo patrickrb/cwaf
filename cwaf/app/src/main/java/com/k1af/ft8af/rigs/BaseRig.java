@@ -17,8 +17,10 @@ public abstract class BaseRig {
     private OnRigStateChanged onRigStateChanged;//callback when rig state changes
     private int civAddress;//CIV address
     private int baudRate;//baud rate
-    private boolean isPttOn=false;//whether PTT is on
-    private BaseRigConnector connector = null;//rig connector object
+    //volatile: written by the TX path, read by the rig poll timers
+    private volatile boolean isPttOn=false;//whether PTT is on
+    //volatile: set by MainViewModel after the rig's constructor has started its polls
+    private volatile BaseRigConnector connector = null;//rig connector object
 
     public abstract boolean isConnected();//check if rig is connected
 

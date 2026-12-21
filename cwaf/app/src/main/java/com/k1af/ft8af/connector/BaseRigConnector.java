@@ -12,7 +12,8 @@ import com.k1af.ft8af.rigs.OnRigStateChanged;
 
 
 public class BaseRigConnector {
-    private boolean connected;//Whether currently connected
+    //volatile: written on the connector's I/O thread, read by the rig poll timers
+    private volatile boolean connected;//Whether currently connected
     private OnConnectReceiveData onConnectReceiveData;//Action to take when data is received
     private int controlMode;//Control mode
     private OnRigStateChanged onRigStateChanged;

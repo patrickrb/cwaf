@@ -9,7 +9,9 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -26,13 +28,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import radio.ks3ckc.cwaf.cw.CwEngine
+import radio.ks3ckc.cwaf.cw.CwSquelchMode
 
 /**
- * Renders the Operate, Settings and Log screens (JVM, via Robolectric) to check
- * that their controls are wired to something: the tone can be changed from
- * Operate, the band readout follows the dial, Settings opens its sub-screens,
- * and a logged QSO can be edited and deleted. The rules behind each are covered
- * by the pure-logic tests; these cover the taps.
+ * Renders the Operate, Macros, Settings and Log screens (JVM, via Robolectric)
+ * to check that their controls are wired to something: the tone can be changed
+ * from Operate, the band readout follows the dial and its steppers move it,
+ * holding a macro opens its editor, Settings opens its sub-screens, and a
+ * logged QSO can be edited and deleted. The rules behind each are covered by
+ * the pure-logic tests; these cover the taps.
  *
  * Not covered here: the number-entry dialogs on the CW Mode screen. They are
  * the settings screens' shared dialog, which opens its own window (see
@@ -168,14 +172,17 @@ class CwScreensWiringTest {
         GeneralVariables.band = 7_030_000
         composeRule.setContent { OperateScreen(newState()) }
 
-        composeRule.onNodeWithText("7.030 MHz · 40m").assertIsDisplayed()
+        composeRule.onNodeWithText("7.030").assertIsDisplayed()
+        composeRule.onNodeWithText("MHz · 40m").assertIsDisplayed()
+        // One thing to a screen reader, frequency and band together.
+        composeRule.onNodeWithContentDescription("Band, 7.030 MHz · 40m").assertIsDisplayed()
     }
 
     @Test
     fun operate_bandReadout_followsABandChange() {
         GeneralVariables.band = 7_030_000
         composeRule.setContent { OperateScreen(newState()) }
-        composeRule.onNodeWithText("7.030 MHz · 40m").assertIsDisplayed()
+        composeRule.onNodeWithText("7.030").assertIsDisplayed()
 
         // What the band picker and the rig's VFO both do: move the dial, then
         // announce it. The announced index is beside the point here.
@@ -183,7 +190,317 @@ class CwScreensWiringTest {
         GeneralVariables.mutableBandChange.value = GeneralVariables.bandListIndex
         settle()
 
-        composeRule.onNodeWithText("21.060 MHz · 15m").assertIsDisplayed()
+        composeRule.onNodeWithText("21.060").assertIsDisplayed()
+        composeRule.onNodeWithText("MHz · 15m").assertIsDisplayed()
+    }
+
+    // ---- Operate: dial steppers ----
+
+    /**
+     * A state whose dial steppers tune [tuned] instead of a rig. With
+     * [chassisFollows] the tuner also does what the chassis does on a step —
+     * move its record of the dial and announce it; without, it is a rig that
+     * has not answered yet.
+     */
+    private fun stateWithDial(tuned: MutableList<Long>, chassisFollows: Boolean = true): CwAppState {
+        val stepper = DialStepper(
+            tune = { hz ->
+                tuned += hz
+                if (chassisFollows) {
+                    GeneralVariables.band = hz
+                    GeneralVariables.mutableBandChange.value = GeneralVariables.bandListIndex
+                }
+            },
+        )
+        return CwAppState(CwEngine(null), NoCallsign, prefs, dial = stepper)
+    }
+
+    @Test
+    fun operate_dialSteppers_moveTheDialAKilohertzAtATime() {
+        GeneralVariables.band = 14_060_000
+        val tuned = mutableListOf<Long>()
+        val state = stateWithDial(tuned)
+        composeRule.setContent { OperateScreen(state) }
+
+        composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performClick()
+        settle()
+
+        assertThat(tuned).containsExactly(14_061_000L)
+        composeRule.onNodeWithText("14.061").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription(DIAL_DOWN_DESCRIPTION).performClick()
+        settle()
+        composeRule.onNodeWithContentDescription(DIAL_DOWN_DESCRIPTION).performClick()
+        settle()
+
+        assertThat(tuned).containsExactly(14_061_000L, 14_060_000L, 14_059_000L).inOrder()
+        composeRule.onNodeWithText("14.059").assertIsDisplayed()
+    }
+
+    @Test
+    fun operate_holdingADialStepper_keepsStepping() {
+        GeneralVariables.band = 14_060_000
+        val tuned = mutableListOf<Long>()
+        val state = stateWithDial(tuned)
+        composeRule.setContent { OperateScreen(state) }
+
+        composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performTouchInput { down(center) }
+        // The press itself, the first repeat after the delay, then three more.
+        composeRule.mainClock.advanceTimeBy(DIAL_REPEAT_DELAY_MS + 3 * DIAL_REPEAT_INTERVAL_MS + DIAL_REPEAT_INTERVAL_MS / 2)
+        composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performTouchInput { up() }
+        settle()
+
+        assertThat(tuned).containsExactly(14_061_000L, 14_062_000L, 14_063_000L, 14_064_000L, 14_065_000L).inOrder()
+
+        // Letting go stops it.
+        composeRule.mainClock.advanceTimeBy(2_000)
+        assertThat(tuned).hasSize(5)
+    }
+
+    @Test
+    fun operate_afterAStep_theReadoutShowsWhatWasAskedFor_untilItSettles() {
+        GeneralVariables.band = 14_060_000
+        val tuned = mutableListOf<Long>()
+        // A rig that has not caught up: the chassis still reports 14.060.
+        val state = stateWithDial(tuned, chassisFollows = false)
+        composeRule.setContent { OperateScreen(state) }
+
+        composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performClick()
+        composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performClick()
+        settle()
+
+        // The second press counted from 14.061, not from the stale 14.060.
+        assertThat(tuned).containsExactly(14_061_000L, 14_062_000L).inOrder()
+        composeRule.onNodeWithText("14.062").assertIsDisplayed()
+
+        // The hold ends (CwafApp does this on a timer): back to what is reported.
+        state.dial!!.settle()
+        settle()
+        composeRule.onNodeWithText("14.060").assertIsDisplayed()
+    }
+
+    @Test
+    fun operate_withNoChassis_theDialSteppersDoNothing() {
+        GeneralVariables.band = 14_060_000
+        composeRule.setContent { OperateScreen(newState()) }
+
+        composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performClick()
+        settle()
+
+        assertThat(GeneralVariables.band).isEqualTo(14_060_000L)
+        composeRule.onNodeWithText("14.060").assertIsDisplayed()
+    }
+
+    @Test
+    fun dialHold_settlesTheStepper_afterTheHoldTime() {
+        val saved = mutableListOf<Long>()
+        val stepper = DialStepper(tune = {}, persist = { saved += it })
+        composeRule.setContent { DialHoldEffect(stepper) }
+        settle()
+
+        stepper.step(+1, reportedHz = 14_060_000)
+        settle()
+        composeRule.mainClock.advanceTimeBy(DIAL_HOLD_MS - 600)
+        assertThat(stepper.commandedHz).isEqualTo(14_061_000L)
+
+        // Another press restarts the hold.
+        stepper.step(+1, reportedHz = 14_060_000)
+        settle()
+        composeRule.mainClock.advanceTimeBy(DIAL_HOLD_MS - 600)
+        assertThat(stepper.commandedHz).isEqualTo(14_062_000L)
+        assertThat(saved).isEmpty()
+
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+
+        assertThat(stepper.commandedHz).isNull()
+        assertThat(saved).containsExactly(14_062_000L)
+    }
+
+    // ---- Operate: receive chip ----
+
+    @Test
+    fun operate_whenNotListening_theChipSaysIdle() {
+        composeRule.setContent { OperateScreen(newState()) }
+        composeRule.onNodeWithText("IDLE").assertIsDisplayed()
+    }
+
+    // ---- Macros: hold to edit ----
+
+    /** A macro store that shows what was saved. */
+    private class RecordingMacroStore : CwMacroStore {
+        var saved: List<CwMacro>? = null
+
+        override fun load(onLoaded: (List<CwMacro>) -> Unit) = onLoaded(DEFAULT_CW_MACROS)
+
+        override fun save(macros: List<CwMacro>) {
+            saved = macros
+        }
+    }
+
+    private val cqText = DEFAULT_CW_MACROS[0].text
+
+    @Test
+    fun operate_tappingAMacro_loadsIt_andOpensNoEditor() {
+        val state = newState()
+        composeRule.setContent {
+            OperateScreen(state)
+            MacroEditor(state, inPlace)
+        }
+
+        composeRule.onNodeWithText("QRZ").performClick()
+        settle()
+
+        assertThat(state.txPreview).isEqualTo("QRZ DE {MYCALL} K")
+        assertThat(state.editingMacro).isNull()
+        composeRule.onNodeWithText("Edit macro F7").assertDoesNotExist()
+    }
+
+    @Test
+    fun operate_holdingAMacro_opensItsEditor_andTheEditIsSavedAndUsed() {
+        val store = RecordingMacroStore()
+        val state = CwAppState(CwEngine(null), NoCallsign, prefs, macroStore = store)
+        composeRule.setContent {
+            OperateScreen(state)
+            MacroEditor(state, inPlace)
+        }
+
+        composeRule.onNodeWithText("CQ").performTouchInput { longClick() }
+        settle()
+
+        composeRule.onNodeWithText("Edit macro F1").assertIsDisplayed()
+        // Holding edits; it does not also load the macro into the keyer.
+        assertThat(state.txPreview).isEmpty()
+
+        composeRule.onNode(hasSetTextAction() and hasText(cqText)).performTextReplacement("cq test de {MYCALL} k")
+        settle()
+        composeRule.onNodeWithText("Save").performClick()
+        settle()
+
+        val edited = CwMacro("CQ", "F1", "CQ TEST DE {MYCALL} K")
+        assertThat(state.macros[0]).isEqualTo(edited)
+        assertThat(store.saved?.get(0)).isEqualTo(edited)
+        composeRule.onNodeWithText("Edit macro F1").assertDoesNotExist()
+
+        composeRule.onNodeWithText("CQ").performClick()
+        settle()
+        assertThat(state.txPreview).isEqualTo("CQ TEST DE {MYCALL} K")
+    }
+
+    @Test
+    fun macroEditor_renamingAMacro_renamesItsButton() {
+        val state = newState()
+        composeRule.setContent {
+            OperateScreen(state)
+            MacroEditor(state, inPlace)
+        }
+
+        composeRule.onNodeWithText("AGN").performTouchInput { longClick() }
+        settle()
+        composeRule.onNode(hasSetTextAction() and hasText("AGN")).performTextReplacement("rpt")
+        settle()
+        composeRule.onNodeWithText("Save").performClick()
+        settle()
+
+        composeRule.onNodeWithText("RPT").assertIsDisplayed()
+        composeRule.onNodeWithText("AGN").assertDoesNotExist()
+    }
+
+    @Test
+    fun macroEditor_cancel_changesNothing() {
+        val store = RecordingMacroStore()
+        val state = CwAppState(CwEngine(null), NoCallsign, prefs, macroStore = store)
+        composeRule.setContent {
+            OperateScreen(state)
+            MacroEditor(state, inPlace)
+        }
+
+        composeRule.onNodeWithText("CQ").performTouchInput { longClick() }
+        settle()
+        composeRule.onNode(hasSetTextAction() and hasText(cqText)).performTextReplacement("SOMETHING ELSE")
+        settle()
+        composeRule.onNodeWithText("Cancel").performClick()
+        settle()
+
+        assertThat(state.macros).isEqualTo(DEFAULT_CW_MACROS)
+        assertThat(store.saved).isNull()
+        composeRule.onNodeWithText("Edit macro F1").assertDoesNotExist()
+    }
+
+    @Test
+    fun macroEditor_anEmptyMacro_cannotBeSaved() {
+        val state = newState()
+        composeRule.setContent {
+            OperateScreen(state)
+            MacroEditor(state, inPlace)
+        }
+
+        composeRule.onNodeWithText("CQ").performTouchInput { longClick() }
+        settle()
+        composeRule.onNode(hasSetTextAction() and hasText(cqText)).performTextReplacement("   ")
+        settle()
+        composeRule.onNodeWithText("Save").performClick()
+        settle()
+
+        // Still open, nothing changed.
+        composeRule.onNodeWithText("Edit macro F1").assertIsDisplayed()
+        assertThat(state.macros).isEqualTo(DEFAULT_CW_MACROS)
+    }
+
+    @Test
+    fun macroEditor_default_putsTheOriginalBack_onceSaved() {
+        val state = newState().apply { updateMacro(0, CwMacro("MINE", "F1", "MY OWN CQ")) }
+        composeRule.setContent {
+            OperateScreen(state)
+            MacroEditor(state, inPlace)
+        }
+
+        composeRule.onNodeWithText("MINE").performTouchInput { longClick() }
+        settle()
+        composeRule.onNodeWithText("Default").performClick()
+        settle()
+
+        // Only the fields have changed so far.
+        assertThat(state.macros[0].name).isEqualTo("MINE")
+        composeRule.onNode(hasSetTextAction() and hasText(cqText)).assertIsDisplayed()
+
+        composeRule.onNodeWithText("Save").performClick()
+        settle()
+        assertThat(state.macros).isEqualTo(DEFAULT_CW_MACROS)
+    }
+
+    @Test
+    fun macroEditor_showsWhatTheMacroWouldSendNow() {
+        val state = newState().apply { call = "K1ABC" }
+        composeRule.setContent {
+            OperateScreen(state)
+            MacroEditor(state, inPlace)
+        }
+
+        composeRule.onNodeWithText("73").performTouchInput { longClick() }
+        settle()
+
+        composeRule.onNodeWithText("Sends: K1ABC TU GL 73 <SK>").assertIsDisplayed()
+    }
+
+    @Test
+    fun macrosScreen_tappingARow_loadsIt_andHoldingOneOpensTheEditor() {
+        val state = newState()
+        composeRule.setContent {
+            MacrosScreen(state)
+            MacroEditor(state, inPlace)
+        }
+        composeRule.onNodeWithText(MACROS_SUBTITLE).assertIsDisplayed()
+
+        composeRule.onNodeWithText("ANS").performClick()
+        settle()
+        assertThat(state.txPreview).isEqualTo("… DE {MYCALL} {MYCALL} K")
+        assertThat(state.editingMacro).isNull()
+
+        composeRule.onNodeWithText("ANS").performTouchInput { longClick() }
+        settle()
+        assertThat(state.editingMacro).isEqualTo(1)
+        composeRule.onNodeWithText("Edit macro F2").assertIsDisplayed()
     }
 
     @Test
@@ -239,7 +556,9 @@ class CwScreensWiringTest {
     @Test
     fun cwMode_reset_returnsToTheStandardSettings() {
         val state = newState().apply {
-            updateMode { CwModePrefs(charWpm = 30, farnsworthWpm = 12, toneHz = 900, squelch = false) }
+            updateMode {
+                CwModePrefs(charWpm = 30, farnsworthWpm = 12, toneHz = 900, squelchMode = CwSquelchMode.MANUAL)
+            }
         }
         composeRule.setContent { CwModeSettings(state, onBack = {}) }
         composeRule.onNodeWithText("900 Hz").assertIsDisplayed()
@@ -250,6 +569,45 @@ class CwScreensWiringTest {
         assertThat(state.mode).isEqualTo(CwModePrefs())
         assertThat(savedPrefs()).isEqualTo(CwModePrefs())
         composeRule.onNodeWithText("650 Hz").assertIsDisplayed()
+        composeRule.onNodeWithText("Automatic").assertIsDisplayed()
+    }
+
+    @Test
+    fun cwMode_automaticSquelch_hasNothingToAdjust() {
+        composeRule.setContent { CwModeSettings(newState(), onBack = {}) }
+
+        composeRule.onNodeWithText("Automatic").assertIsDisplayed()
+        composeRule.onNodeWithText(squelchModeDescription(CwSquelchMode.AUTO)).assertExists()
+        composeRule.onNodeWithText("Open above noise").assertDoesNotExist()
+        composeRule.onNodeWithText("Open above level").assertDoesNotExist()
+        // The engine in a test is not listening, so there is no live reading.
+        composeRule.onNodeWithText("Not listening").assertExists()
+    }
+
+    @Test
+    fun cwMode_semiAutomaticSquelch_showsItsMargin() {
+        val state = newState().apply {
+            updateMode { it.copy(squelchMode = CwSquelchMode.SEMI, squelchMarginDb = 6) }
+        }
+        composeRule.setContent { CwModeSettings(state, onBack = {}) }
+
+        composeRule.onNodeWithText("Semi-automatic").assertExists()
+        composeRule.onNodeWithText("Open above noise").assertExists()
+        composeRule.onNodeWithText("+6 dB").assertExists()
+        composeRule.onNodeWithText("Open above level").assertDoesNotExist()
+    }
+
+    @Test
+    fun cwMode_manualSquelch_showsItsLevel() {
+        val state = newState().apply {
+            updateMode { it.copy(squelchMode = CwSquelchMode.MANUAL, squelchLevelDb = -55) }
+        }
+        composeRule.setContent { CwModeSettings(state, onBack = {}) }
+
+        composeRule.onNodeWithText("Manual").assertExists()
+        composeRule.onNodeWithText("Open above level").assertExists()
+        composeRule.onNodeWithText("−55 dB").assertExists()
+        composeRule.onNodeWithText("Open above noise").assertDoesNotExist()
     }
 
     // ---- Log ----

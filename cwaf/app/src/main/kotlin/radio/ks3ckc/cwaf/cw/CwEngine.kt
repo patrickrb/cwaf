@@ -46,8 +46,23 @@ class CwEngine(
     var rxText by mutableStateOf("")
         private set
 
-    /** Latest normalised magnitude spectrum, DC..[DISPLAY_MAX_HZ]. */
+    /**
+     * Latest waterfall row, DC..[DISPLAY_MAX_HZ]: one 0..1 brightness per bin,
+     * 0 at the band's noise floor (see [WaterfallScaler]).
+     */
     var spectrum by mutableStateOf(FloatArray(0))
+        private set
+
+    /** Whether the decoder's squelch is open, i.e. it is treating the channel as carrying a signal. */
+    var squelchOpen by mutableStateOf(false)
+        private set
+
+    /** The tone channel's level in dB relative to a full-scale tone; see [CwDecoder.levelDb]. */
+    var levelDb by mutableStateOf(CwDecoder.MIN_LEVEL_DB)
+        private set
+
+    /** The noise floor the squelch is tracking, on the same scale as [levelDb]. */
+    var noiseFloorDb by mutableStateOf(CwDecoder.MIN_LEVEL_DB)
         private set
 
     var listening by mutableStateOf(false)
@@ -56,6 +71,7 @@ class CwEngine(
     private var decoder = CwDecoder(config)
     private var monitor: HamRecorder.VoiceDataMonitor? = null
     private val fft = SimpleFft(FFT_SIZE)
+    private val waterfall = WaterfallScaler()
 
     // The decoder and fft carry mutable per-sample state and reuse internal
     // buffers, so every path that touches them — the audio callback, the config
@@ -63,9 +79,6 @@ class CwEngine(
     private val audioLock = Any()
 
     private val rxBuffer = StringBuilder()
-
-    /** Keying-tone position as a 0..1 fraction of the displayed span, for the cursor overlay. */
-    val toneFraction: Float get() = (config.toneHz / DISPLAY_MAX_HZ).toFloat().coerceIn(0f, 1f)
 
     /** Begin continuous RX: tap the recorder and decode every chunk. Idempotent. */
     fun start() {
@@ -91,7 +104,10 @@ class CwEngine(
         synchronized(audioLock) {
             val decoded = decoder.process(chunk)
             if (decoded.isNotEmpty()) appendRx(decoded)
-            spectrum = fft.magnitudes(chunk, config.sampleRate, DISPLAY_MAX_HZ)
+            squelchOpen = decoder.squelchOpen
+            levelDb = decoder.levelDb
+            noiseFloorDb = decoder.noiseFloorDb
+            spectrum = waterfall.scale(fft.powerDb(chunk, config.sampleRate, DISPLAY_MAX_HZ))
         }
     }
 
@@ -149,17 +165,24 @@ class CwEngine(
     /**
      * Developer self-test that proves the modem end-to-end without a rig: key
      * [text] to a tone with the current config and run it straight back through
-     * the live decoder, so the decoded result lands in [rxText] exactly as an
-     * off-air signal would. Wired to a dev affordance on the Operate screen,
-     * which signs the text with the operator's own callsign when one is set; the
+     * a decoder, so the decoded result lands in [rxText] exactly as an off-air
+     * signal would. Wired to a dev affordance on the Operate screen, which
+     * signs the text with the operator's own callsign when one is set; the
      * default carries no callsign at all.
+     *
+     * The decoder is one built for the test, with the live one's settings, not
+     * the live one itself. The test tone is clean synthetic audio with digital
+     * silence between elements; fed to the live decoder it would teach that
+     * decoder's squelch a noise floor far below the band's, and leave it open
+     * on plain noise for seconds afterwards. For the same reason the test's
+     * waterfall row does not move the waterfall's noise floor.
      */
     fun injectLoopbackTest(text: String = LOOPBACK_TEST_TEXT) {
         val samples = CwEncoder(config).encode(cwTxMessage(text))
         synchronized(audioLock) {
-            val out = decoder.process(samples)
+            val out = CwDecoder(config).process(samples)
             if (out.isNotEmpty()) appendRx(out)
-            spectrum = fft.magnitudes(samples, config.sampleRate, DISPLAY_MAX_HZ)
+            spectrum = waterfall.scale(fft.powerDb(samples, config.sampleRate, DISPLAY_MAX_HZ), track = false)
         }
     }
 

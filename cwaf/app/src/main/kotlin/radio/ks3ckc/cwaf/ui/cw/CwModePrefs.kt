@@ -2,6 +2,7 @@ package radio.ks3ckc.cwaf.ui.cw
 
 import com.k1af.ft8af.database.DatabaseOpr
 import radio.ks3ckc.cwaf.cw.CwConfig
+import radio.ks3ckc.cwaf.cw.CwSquelchMode
 import kotlin.math.roundToInt
 
 /**
@@ -18,13 +19,20 @@ import kotlin.math.roundToInt
  * @param farnsworthWpm overall text speed; equal to [charWpm] means Farnsworth
  *                      spacing is off
  * @param toneHz        the audio tone transmitted and listened for
- * @param squelch       only print while a tone is present
+ * @param squelchMode     how the decoder decides a signal is present, so it
+ *                        prints nothing on an empty channel
+ * @param squelchMarginDb semi-automatic squelch: how far above the noise floor
+ *                        a tone must be, in dB
+ * @param squelchLevelDb  manual squelch: the tone level that opens it, in dB
+ *                        below full scale (so always ≤ 0)
  */
 data class CwModePrefs(
     val charWpm: Int = DEFAULT_WPM,
     val farnsworthWpm: Int = DEFAULT_WPM,
     val toneHz: Int = DEFAULT_TONE_HZ,
-    val squelch: Boolean = true,
+    val squelchMode: CwSquelchMode = CwSquelchMode.AUTO,
+    val squelchMarginDb: Int = DEFAULT_SQUELCH_MARGIN_DB,
+    val squelchLevelDb: Int = DEFAULT_SQUELCH_LEVEL_DB,
 ) {
     /** Whether the gaps are being stretched to a slower overall speed. */
     val farnsworthOn: Boolean get() = farnsworthWpm < charWpm
@@ -36,6 +44,8 @@ data class CwModePrefs(
             charWpm = wpm,
             farnsworthWpm = farnsworthWpm.coerceIn(MIN_WPM, wpm),
             toneHz = snapTone(toneHz),
+            squelchMarginDb = squelchMarginDb.coerceIn(MIN_SQUELCH_MARGIN_DB, MAX_SQUELCH_MARGIN_DB),
+            squelchLevelDb = squelchLevelDb.coerceIn(MIN_SQUELCH_LEVEL_DB, MAX_SQUELCH_LEVEL_DB),
         )
     }
 
@@ -56,12 +66,19 @@ data class CwModePrefs(
             charWpm = it.charWpm,
             farnsworthWpm = it.farnsworthWpm,
             toneHz = it.toneHz.toDouble(),
-            squelch = it.squelch,
+            squelchMode = it.squelchMode,
+            squelchMarginDb = it.squelchMarginDb.toDouble(),
+            squelchLevelDb = it.squelchLevelDb.toDouble(),
         )
     }
 
-    /** One config-table value, e.g. `wpm=20;fw=20;tone=650;sq=1`. Read back by [decode]. */
-    fun encode(): String = "wpm=$charWpm;fw=$farnsworthWpm;tone=$toneHz;sq=${if (squelch) 1 else 0}"
+    /**
+     * One config-table value, e.g. `wpm=20;fw=20;tone=650;sq=1;sqm=10;sql=-40`.
+     * Read back by [decode]. `sq` is the squelch mode's [SQUELCH_CODES] number.
+     */
+    fun encode(): String =
+        "wpm=$charWpm;fw=$farnsworthWpm;tone=$toneHz;sq=${SQUELCH_CODES.getValue(squelchMode)}" +
+            ";sqm=$squelchMarginDb;sql=$squelchLevelDb"
 
     companion object {
         const val DEFAULT_WPM = 20
@@ -73,6 +90,27 @@ data class CwModePrefs(
         const val MIN_TONE_HZ = 300
         const val MAX_TONE_HZ = 2700
         const val TONE_STEP_HZ = 10
+
+        /** Semi-automatic squelch: dB above the noise floor. Below about 7 it opens on noise alone. */
+        const val DEFAULT_SQUELCH_MARGIN_DB = 10
+        const val MIN_SQUELCH_MARGIN_DB = 1
+        const val MAX_SQUELCH_MARGIN_DB = 40
+
+        /** Manual squelch: dB relative to a full-scale tone. */
+        const val DEFAULT_SQUELCH_LEVEL_DB = -40
+        const val MIN_SQUELCH_LEVEL_DB = -90
+        const val MAX_SQUELCH_LEVEL_DB = 0
+
+        /**
+         * The number each squelch mode is saved as. 0 and 1 are what the earlier
+         * on/off switch wrote, so "off" stays off and "on" becomes automatic.
+         */
+        val SQUELCH_CODES: Map<CwSquelchMode, Int> = mapOf(
+            CwSquelchMode.OFF to 0,
+            CwSquelchMode.AUTO to 1,
+            CwSquelchMode.SEMI to 2,
+            CwSquelchMode.MANUAL to 3,
+        )
 
         /** [hz] rounded to the tone step and held inside the tone limits. */
         fun snapTone(hz: Int): Int =
@@ -93,11 +131,11 @@ data class CwModePrefs(
                 charWpm = fields["wpm"]?.toIntOrNull() ?: defaults.charWpm,
                 farnsworthWpm = fields["fw"]?.toIntOrNull() ?: fields["wpm"]?.toIntOrNull() ?: defaults.farnsworthWpm,
                 toneHz = fields["tone"]?.toIntOrNull() ?: defaults.toneHz,
-                squelch = when (fields["sq"]) {
-                    "0" -> false
-                    "1" -> true
-                    else -> defaults.squelch
-                },
+                squelchMode = fields["sq"]?.toIntOrNull()
+                    ?.let { code -> SQUELCH_CODES.entries.firstOrNull { it.value == code }?.key }
+                    ?: defaults.squelchMode,
+                squelchMarginDb = fields["sqm"]?.toIntOrNull() ?: defaults.squelchMarginDb,
+                squelchLevelDb = fields["sql"]?.toIntOrNull() ?: defaults.squelchLevelDb,
             ).normalized()
         }
     }
@@ -121,6 +159,45 @@ internal fun speedLabel(mode: CwModePrefs): String =
 /** The Farnsworth row's value: the text speed, or "Off" when the gaps are not stretched. */
 internal fun farnsworthLabel(mode: CwModePrefs): String =
     if (mode.farnsworthOn) "${mode.farnsworthWpm} WPM" else "Off"
+
+/** The squelch modes in the order the picker lists them. */
+internal val SQUELCH_MODE_ORDER: List<CwSquelchMode> =
+    listOf(CwSquelchMode.AUTO, CwSquelchMode.SEMI, CwSquelchMode.MANUAL, CwSquelchMode.OFF)
+
+/** A squelch mode's name in the picker and on the Squelch row. */
+internal fun squelchModeName(mode: CwSquelchMode): String = when (mode) {
+    CwSquelchMode.OFF -> "Off"
+    CwSquelchMode.AUTO -> "Automatic"
+    CwSquelchMode.SEMI -> "Semi-automatic"
+    CwSquelchMode.MANUAL -> "Manual"
+}
+
+/** What the chosen squelch mode does, under the Squelch row. */
+internal fun squelchModeDescription(mode: CwSquelchMode): String = when (mode) {
+    CwSquelchMode.OFF -> "Always open. Copies the weakest signals, and prints noise between them"
+    CwSquelchMode.AUTO -> "Follows the band's noise floor and opens when a tone stands clear of it"
+    CwSquelchMode.SEMI -> "Follows the band's noise floor; you choose how far above it a tone must be"
+    CwSquelchMode.MANUAL -> "Opens above a level you set. It does not follow the noise"
+}
+
+/** A level on the decoder's scale for display, e.g. "−42 dB" (a real minus sign, not a hyphen). */
+internal fun dbLabel(db: Double): String {
+    val rounded = db.roundToInt()
+    return if (rounded < 0) "−${-rounded} dB" else "$rounded dB"
+}
+
+/**
+ * The live line under the squelch settings: what the decoder hears right now,
+ * so a margin or a manual level can be chosen against real numbers.
+ *
+ * @param levelDb the tone's level, [noiseFloorDb] the tracked noise floor, both
+ *                in dB relative to a full-scale tone
+ */
+internal fun squelchReadout(levelDb: Double, noiseFloorDb: Double, open: Boolean): String {
+    val above = (levelDb - noiseFloorDb).roundToInt().coerceAtLeast(0)
+    return "Tone ${dbLabel(levelDb)} · noise floor ${dbLabel(noiseFloorDb)} · $above dB above · " +
+        if (open) "open" else "closed"
+}
 
 /** The Settings landing row for CW Mode, e.g. "20 WPM · 650 Hz tone". */
 internal fun cwModeSummary(mode: CwModePrefs): String = "${speedLabel(mode)} · ${mode.toneHz} Hz tone"

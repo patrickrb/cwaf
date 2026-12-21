@@ -61,4 +61,37 @@ class CwBandsTest {
         // 60m (5.357 MHz) is a real band the picker has no tile for.
         assertThat(cwBandOf(5_357_000)).isNull()
     }
+
+    @Test
+    fun everyBandsEdges_areInsideWhatTheChassisCallsThatBand() {
+        // The dial steppers stop at these; the readout and the log name the
+        // band from the chassis, and the two must not disagree at an edge.
+        for (band in CW_BANDS) {
+            assertWithMessage("${band.name} bottom").that(bandNameOf(band.lowHz)).isEqualTo(band.name)
+            assertWithMessage("${band.name} top").that(bandNameOf(band.highHz)).isEqualTo(band.name)
+            assertWithMessage(band.name).that(band.lowHz).isLessThan(band.highHz)
+        }
+    }
+
+    @Test
+    fun bands_doNotOverlap() {
+        CW_BANDS.zipWithNext { lower, upper ->
+            assertWithMessage("${lower.name} / ${upper.name}").that(lower.highHz).isLessThan(upper.lowHz)
+        }
+    }
+
+    @Test
+    fun everyBandsStartingFrequency_leavesTheWaterfallInsideTheBand() {
+        for (band in CW_BANDS) {
+            assertWithMessage(band.name).that(band.dialHz).isAtLeast(band.lowHz)
+            assertWithMessage(band.name).that(band.dialHz + 3_000).isAtMost(band.highHz)
+        }
+    }
+
+    @Test
+    fun theReadoutsCaption_offTheAmateurBands_isJustTheUnit() {
+        // The chassis has no name for 0 Hz, the dial before anything has set it.
+        assertThat(bandNameOf(0)).isEmpty()
+        assertThat(dialBandCaption(0)).isEqualTo("MHz")
+    }
 }

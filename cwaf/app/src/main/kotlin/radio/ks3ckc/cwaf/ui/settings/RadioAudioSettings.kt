@@ -42,6 +42,7 @@ import com.k1af.ft8af.database.ControlMode
 import com.k1af.ft8af.database.OperationBand
 import com.k1af.ft8af.database.RigNameList
 import com.k1af.ft8af.rigs.BaseRigOperation
+import com.k1af.ft8af.rigs.CivAddressConfig
 import com.k1af.ft8af.rigs.InstructionSet
 import com.k1af.ft8af.ui.AudioDeviceSpinnerAdapter
 import radio.ks3ckc.cwaf.PER_BAND_OUTPUT_LEVEL_KEY
@@ -246,9 +247,17 @@ fun RadioAudioSettings(
                 mainViewModel.databaseOpr.writeConfig(
                     "baudRate", GeneralVariables.baudRate.toString(), null,
                 )
+                // "civ" is a HEX key (rigaddress.txt and the loader both treat it so).
+                // Writing Int.toString() here stored "164" for an IC-705's 0xA4, which
+                // reloaded as 0x64 and silently killed CAT on the next launch.
+                val encodedCiv = CivAddressConfig.encode(GeneralVariables.civAddress)
+                mainViewModel.databaseOpr.writeConfig("civ", encodedCiv, null)
+                // Provenance marker: tells the repair this value is hex and trusted.
                 mainViewModel.databaseOpr.writeConfig(
-                    "civ", GeneralVariables.civAddress.toString(), null,
+                    CivAddressConfig.FORMAT_KEY, CivAddressConfig.FORMAT_HEX, null,
                 )
+                GeneralVariables.civAddressStored = encodedCiv
+                GeneralVariables.civAddressFormatKnown = true
             },
         )
     }

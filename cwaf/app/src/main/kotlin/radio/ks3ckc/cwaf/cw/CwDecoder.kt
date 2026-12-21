@@ -3,6 +3,7 @@ package radio.ks3ckc.cwaf.cw
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.log10
 import kotlin.math.sin
 
 /**
@@ -14,8 +15,24 @@ import kotlin.math.sin
  * one-pole low-pass smoother, gives a running estimate of the energy at the
  * keying tone. A slow-decay peak tracker (`agcMax`) makes the keyed/unkeyed
  * decision *relative* to the signal's own level, so it works regardless of
- * absolute volume, and a Schmitt trigger (hysteresis) debounces it. A separate
- * energy EMA gates everything behind a squelch so an idle channel stays silent.
+ * absolute volume, and a Schmitt trigger (hysteresis) debounces it.
+ *
+ * ## Squelch
+ * That relative decision has no idea whether anything is there: on an empty
+ * channel it keys on the noise's own peaks and prints a stream of E, I, S and
+ * H. The squelch gates it. It smooths the tone energy over a quarter of a dit
+ * and, in the noise-tracking modes ([CwSquelchMode.AUTO], [CwSquelchMode.SEMI]),
+ * follows the channel's noise floor: a tracker that drops quickly into the gaps
+ * between elements and climbs back slowly, so keying does not drag it up to the
+ * signal. The squelch opens while the level stands a margin above that floor —
+ * a ratio, so it behaves the same at any audio level — and then holds open for
+ * [SQUELCH_HANG_DITS] dits, long enough to bridge a word gap.
+ * [CwSquelchMode.MANUAL] compares the level with a fixed threshold instead.
+ *
+ * A decoder starts with the squelch shut and takes the first level it sees as
+ * the floor, so it prints nothing while it finds out what the channel sounds
+ * like. Started in the middle of an element, it misses that element and opens
+ * on the next one.
  *
  * ## Timing recovery
  * CW has no clock — meaning is carried entirely by the *durations* of key-down
@@ -46,10 +63,7 @@ class CwDecoder(
 ) {
     // --- tone detector -----------------------------------------------------
     private val toneInc = 2.0 * PI * config.toneHz / config.sampleRate
-    // LPF corner a few times the keying (dit) rate: fast enough to resolve a
-    // dit edge, slow enough to reject the tone's own ripple.
-    private val lpFc = ((config.charWpm / 1.2) * 4.0).coerceIn(40.0, 300.0)
-    private val lpAlpha = exp(-2.0 * PI * lpFc / config.sampleRate)
+    private val lpAlpha = exp(-2.0 * PI * config.detectorHalfWidthHz / config.sampleRate)
 
     private var angle = 0.0
     private var iAcc = 0.0
@@ -59,9 +73,39 @@ class CwDecoder(
     private var agcMax = 0.0
     private var keyed = false
 
-    // --- squelch (energy gate) ---------------------------------------------
-    private var energyEma = 0.0
-    private var squelchOpen = false
+    // --- squelch (level against the noise floor, or a fixed level) ----------
+    // All three time constants scale with the dit, like the detector's own
+    // low-pass, so the squelch behaves the same at every speed.
+    private val smoothAlpha = 1.0 - exp(-1.0 / (SQUELCH_SMOOTH_DITS * config.ditSamples))
+    private val floorFallAlpha = 1.0 - exp(-1.0 / (FLOOR_FALL_DITS * config.ditSamples))
+    private val floorRiseAlpha = 1.0 - exp(-1.0 / (FLOOR_RISE_DITS * config.ditSamples))
+    private val warmUpSamples = (SQUELCH_SMOOTH_DITS * config.ditSamples).toInt().coerceAtLeast(1)
+    private val hangSamples = (SQUELCH_HANG_DITS * config.ditSamples).toInt()
+    private val openMarginDb = config.squelchOpenMarginDb
+
+    private var smoothed = 0.0
+    private var samplesSeen = 0
+    private var floorKnown = false
+    private var samplesSinceAbove = Int.MAX_VALUE
+    private var chunkPeakDb = MIN_LEVEL_DB
+
+    /** Whether the squelch is open, i.e. the decoder is treating the channel as carrying a signal. */
+    var squelchOpen = config.squelchMode == CwSquelchMode.OFF
+        private set
+
+    /**
+     * The tone channel's level in dB relative to a full-scale tone (0 dB): the
+     * highest it reached during the last [process] call.
+     */
+    var levelDb = MIN_LEVEL_DB
+        private set
+
+    /**
+     * The noise floor the squelch is tracking, on the same scale as [levelDb].
+     * Tracked in every mode, so the operator can see it while choosing a manual level.
+     */
+    var noiseFloorDb = MIN_LEVEL_DB
+        private set
 
     // --- timing / framing --------------------------------------------------
     private var ditEst = config.ditSamples
@@ -75,7 +119,10 @@ class CwDecoder(
     fun reset() {
         angle = 0.0; iAcc = 0.0; qAcc = 0.0
         agcMax = 0.0; keyed = false
-        energyEma = 0.0; squelchOpen = false
+        smoothed = 0.0; samplesSeen = 0; floorKnown = false
+        samplesSinceAbove = Int.MAX_VALUE
+        chunkPeakDb = MIN_LEVEL_DB; levelDb = MIN_LEVEL_DB; noiseFloorDb = MIN_LEVEL_DB
+        squelchOpen = config.squelchMode == CwSquelchMode.OFF
         ditEst = config.ditSamples
         runLen = 0
         symbol.setLength(0)
@@ -97,6 +144,7 @@ class CwDecoder(
      */
     fun process(samples: FloatArray): String {
         val sb = StringBuilder()
+        chunkPeakDb = MIN_LEVEL_DB
         for (s in samples) {
             val nowKeyed = detect(s.toDouble())
             if (nowKeyed != keyed) {
@@ -108,6 +156,7 @@ class CwDecoder(
                 if (!keyed) onGapTick(sb)
             }
         }
+        if (samples.isNotEmpty()) levelDb = chunkPeakDb
         return sb.toString()
     }
 
@@ -121,9 +170,7 @@ class CwDecoder(
         qAcc += (1 - lpAlpha) * (x * s - qAcc)
         val mag = iAcc * iAcc + qAcc * qAcc
 
-        // Squelch: EMA of tone energy against the floor.
-        energyEma += SQUELCH_EMA_ALPHA * (mag - energyEma)
-        squelchOpen = !config.squelch || energyEma > config.squelchFloor
+        updateSquelch(mag)
 
         // Relative AGC: fast attack to the peak, slow decay, so thresholds track
         // the signal's own level rather than an absolute volume.
@@ -131,6 +178,38 @@ class CwDecoder(
 
         if (!squelchOpen || agcMax < 1e-9) return false
         return if (keyed) mag > AGC_OFF * agcMax else mag > AGC_ON * agcMax
+    }
+
+    /** Advance the level, the noise floor and the squelch by one sample of tone energy. */
+    private fun updateSquelch(mag: Double) {
+        smoothed += smoothAlpha * (mag - smoothed)
+        // A full-scale tone has I² + Q² = 1/4, so 4·mag puts it at 0 dB.
+        val db = (10.0 * log10(4.0 * smoothed + 1e-30)).coerceAtLeast(MIN_LEVEL_DB)
+        if (db > chunkPeakDb) chunkPeakDb = db
+
+        if (!floorKnown) {
+            // Let the smoother settle, then take what is there as the floor.
+            if (++samplesSeen >= warmUpSamples) {
+                noiseFloorDb = db
+                floorKnown = true
+            }
+        } else {
+            val alpha = if (db < noiseFloorDb) floorFallAlpha else floorRiseAlpha
+            noiseFloorDb += alpha * (db - noiseFloorDb)
+        }
+
+        val above = when (config.squelchMode) {
+            CwSquelchMode.OFF -> true
+            CwSquelchMode.MANUAL -> db > config.squelchLevelDb
+            CwSquelchMode.AUTO, CwSquelchMode.SEMI ->
+                floorKnown && db - noiseFloorDb > (openMarginDb ?: CwConfig.AUTO_SQUELCH_MARGIN_DB)
+        }
+        if (above) {
+            samplesSinceAbove = 0
+        } else if (samplesSinceAbove < Int.MAX_VALUE) {
+            samplesSinceAbove++
+        }
+        squelchOpen = samplesSinceAbove <= hangSamples
     }
 
     /** Rising edge: the preceding key-up run just ended. */
@@ -174,22 +253,34 @@ class CwDecoder(
         }
     }
 
-    private companion object {
-        /** EMA smoothing for the squelch energy estimate. */
-        const val SQUELCH_EMA_ALPHA = 0.02
+    companion object {
+        /** The lowest level reported: below any real audio, and a floor for silence. */
+        const val MIN_LEVEL_DB = -96.0
+
+        /** The tone energy is smoothed over this many dits before the squelch looks at it. */
+        private const val SQUELCH_SMOOTH_DITS = 0.25
+
+        /** The noise floor drops into a gap within about this many dits... */
+        private const val FLOOR_FALL_DITS = 0.5
+
+        /** ...and climbs back over about this many, so a dah barely lifts it. */
+        private const val FLOOR_RISE_DITS = 25.0
+
+        /** The squelch stays open this long after the level last cleared the threshold: over a word gap (7 dits). */
+        private const val SQUELCH_HANG_DITS = 10.0
 
         /** Per-sample decay of the AGC peak tracker (holds across a word gap). */
-        const val AGC_DECAY = 0.99993
+        private const val AGC_DECAY = 0.99993
 
         /** Schmitt thresholds as a fraction of the tracked peak (on > off → hysteresis). */
-        const val AGC_ON = 0.55
-        const val AGC_OFF = 0.35
+        private const val AGC_ON = 0.55
+        private const val AGC_OFF = 0.35
 
         /** EMA rate at which [CwDecoder.ditEst] tracks the incoming speed. */
-        const val DIT_ADAPT = 0.15
+        private const val DIT_ADAPT = 0.15
 
         /** Key-up ≥ this many dits ends the character; ≥ [WORD_GAP] also ends the word. */
-        const val CHAR_GAP = 2.0
-        const val WORD_GAP = 5.0
+        private const val CHAR_GAP = 2.0
+        private const val WORD_GAP = 5.0
     }
 }
