@@ -68,7 +68,7 @@
     <string name="main_tx_volume">Hlasitost TX: %1$d%%</string>
 
     <!-- ===== Exit dialog ===== -->
-    <string name="exit_title">UKONČIT FT8AF?</string>
+    <string name="exit_title">UKONČIT CWAF?</string>
     <string name="exit_message">Opravdu chcete aplikaci zavřít? Každé aktivní QSO bude zrušeno.</string>
 
     <!-- ===== Frequency picker ===== -->
