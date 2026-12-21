@@ -110,6 +110,25 @@ The app writes a structured event log to
 adb -s <phone-serial> pull /sdcard/Android/data/radio.ks3ckc.cwaf/files/debug.log /tmp/
 ```
 
+## Rig handoff
+
+One rig, several ks3ckc apps (FT8AF, SSTVAF, RTTYAF, JTTYAF, CWAF): the app in
+front of the operator owns it. `com.k1af.ft8af.handoff.*` is FT8AF's handoff
+ported here. **`RigHandoffProtocol`'s actions, extras, timings and
+`FAMILY_PACKAGES` are the wire contract and must stay identical in every app**;
+each sibling on the list must also be declared under the manifest's `<queries>`
+(`ManifestRigHandoffQueriesTest` checks that).
+
+CWAF differs from FT8AF in one way: it has no foreground service, so once
+Android has frozen its background process it cannot count on hearing a
+sibling's request. It therefore lets go of the rig on its own
+`RigHandoffController.BACKGROUND_RELEASE_DELAY_MS` (5 s) after leaving the
+foreground, never in the middle of an over, and takes it back in `onStart`. A
+release closes the CAT link (USB, Bluetooth or network), gives up the Bluetooth
+hands-free (SCO) audio link and the direct-USB audio claim; `RigHandoffGate`
+keeps every auto-reconnect path shut until the rig is taken back. The wiring is
+`RigHandoffWiring.kt` (lifecycle) and `MainViewModel.*ForHandoff` (radio layer).
+
 ## CW TX path
 
 CWAF keys the rig by playing a pre-rendered on/off-keyed tone through the shared

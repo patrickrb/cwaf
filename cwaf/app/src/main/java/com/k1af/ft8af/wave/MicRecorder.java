@@ -89,9 +89,11 @@ public class MicRecorder {
                 GeneralVariables.usbAudioInputVendorId,
                 GeneralVariables.usbAudioInputProductId));
 
-        // Check if USB audio input is selected
-        if (GeneralVariables.audioInputDeviceId == -1
-                && GeneralVariables.usbAudioInputVendorId != 0) {
+        // Check if USB audio input is selected — and the rig is not on loan to a
+        // sibling app (see RigHandoffGate).
+        if (com.k1af.ft8af.handoff.RigHandoffGate.mayOpenUsbAudioInput(
+                GeneralVariables.audioInputDeviceId,
+                GeneralVariables.usbAudioInputVendorId)) {
             try {
                 usbAudioDevice = openUsbAudioInput();
             } catch (Exception e) {
@@ -222,6 +224,15 @@ public class MicRecorder {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether capture is on the direct (libusb) USB audio path rather than an Android
+     * {@code AudioRecord}. The direct path is an exclusive claim on the rig's sound card,
+     * which is what a rig handoff has to give up and take back.
+     */
+    public boolean isUsingUsbDirect() {
+        return useUsbAudio;
     }
 
     public synchronized void start(){
@@ -474,9 +485,10 @@ public class MicRecorder {
         useUsbAudio = false;
         usbAudioDevice = null;
 
-        // Re-check for USB audio input
-        if (GeneralVariables.audioInputDeviceId == -1
-                && GeneralVariables.usbAudioInputVendorId != 0) {
+        // Re-check for USB audio input (never while the rig is on loan to a sibling app)
+        if (com.k1af.ft8af.handoff.RigHandoffGate.mayOpenUsbAudioInput(
+                GeneralVariables.audioInputDeviceId,
+                GeneralVariables.usbAudioInputVendorId)) {
             try {
                 usbAudioDevice = openUsbAudioInput();
             } catch (Exception e) {
