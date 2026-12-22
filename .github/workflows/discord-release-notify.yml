@@ -1,0 +1,54 @@
+name: Discord — release notify
+
+# Announce a release in the Discord releases channel by hand: one published
+# before the DISCORD_WEBHOOK_URL secret existed, or one worth repeating.
+#
+# A tagged release is announced by the release job in android.yml, as soon as the
+# GitHub Release exists. Both run .github/scripts/discord_release_notify.py. It
+# cannot be a workflow listening for `on: release`: a release created with
+# GITHUB_TOKEN does not trigger other workflows.
+#
+# On pull requests that touch the script, only its tests run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to announce, e.g. android-v0.3.0'
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - '.github/scripts/discord_release_notify.py'
+      - '.github/scripts/test_discord_release_notify.py'
+      - '.github/workflows/discord-release-notify.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Script tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run the script's tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_discord_release_notify.py' -v
+
+  announce:
+    name: Announce
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Post to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: python3 .github/scripts/discord_release_notify.py "$RELEASE_TAG"
