@@ -173,23 +173,9 @@ fun OperateScreen(state: CwAppState) {
         // ---- RX + TX panes ----
         Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             RxPane(engine, Modifier.weight(1f).fillMaxWidth())
-            // TX (keyer) buffer
-            Row(
-                Modifier.height(46.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (txOn) SignalSoft else BgSurface)
-                    .border(1.dp, if (txOn) Signal else Border, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(if (txOn) "TX" else "KEYER", color = if (txOn) Signal else TextFaint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    state.txPreview.ifEmpty { "—" },
-                    color = if (state.txPreview.isEmpty()) TextDim else Color(0xFFFFD7A0),
-                    fontSize = 13.sp, fontFamily = GeistMonoFamily, maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            // TX (keyer) buffer: what the TX button sends, typed in here or
+            // loaded by a macro and changed here.
+            KeyerRow(state, txOn)
         }
 
         // ---- Entry row ----
@@ -324,19 +310,23 @@ private fun RxPane(engine: CwEngine, modifier: Modifier) {
     LaunchedEffect(rxScroll) {
         snapshotFlow { rxScroll.maxValue }.collectLatest { rxScroll.scrollTo(it) }
     }
-    Box(
+    Column(
         modifier.clip(RoundedCornerShape(12.dp))
             .background(BgSurface).border(1.dp, Border, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .verticalScroll(rxScroll)
     ) {
         val rx = engine.rxText
-        val body = rx.ifEmpty { "Listening for CW…  tap a signal on the waterfall to tune to it, or TEST to self-decode a loopback signal." }
-        Text(
-            body + "▮",
-            color = if (rx.isEmpty()) TextDim else TextPrimary,
-            fontSize = 13.sp, fontFamily = GeistMonoFamily, lineHeight = 20.sp,
-        )
+        RxPaneHeader(hasText = rx.isNotEmpty(), onClear = engine::clearRx)
+        Box(
+            Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                .verticalScroll(rxScroll)
+        ) {
+            val body = rx.ifEmpty { "Listening for CW…  tap a signal on the waterfall to tune to it, or TEST to self-decode a loopback signal." }
+            Text(
+                body + "▮",
+                color = if (rx.isEmpty()) TextDim else TextPrimary,
+                fontSize = 13.sp, fontFamily = GeistMonoFamily, lineHeight = 20.sp,
+            )
+        }
     }
 }
 
