@@ -23,6 +23,7 @@ import com.k1af.ft8af.MainViewModel
 import radio.ks3ckc.cwaf.cw.CwEngine
 import radio.ks3ckc.cwaf.cw.CwSidetonePlayer
 import radio.ks3ckc.cwaf.theme.BgApp
+import kotlin.math.roundToInt
 
 /** A logged CW contact, kept in memory for the Log screen (DB logging is phase 2). */
 data class CwLogEntry(
@@ -66,6 +67,13 @@ class CwAppState(
     val dial: DialStepper? = mainViewModel?.let(::chassisDialStepper),
 ) {
     val sidetone = CwSidetonePlayer()
+
+    /**
+     * The audio tone the modem keys and listens for, in whole Hz: how far above
+     * the rig's dial the signal is (see [onAirHz]). Read from the modem, so it
+     * is the tone actually keyed.
+     */
+    val toneHz: Int get() = engine.config.toneHz.roundToInt()
 
     /**
      * The CW settings in force. Starts at the defaults, which are also the
@@ -297,12 +305,13 @@ fun CwafApp(
             val context = LocalContext.current
             CwBandSheet(
                 visible = state.bandSheetOpen,
-                currentDialHz = rememberDialHz(mainViewModel.mutableConfigLoaded),
+                currentOnAirHz = onAirHz(rememberDialHz(mainViewModel.mutableConfigLoaded), state.toneHz),
                 onDismiss = { state.bandSheetOpen = false },
                 onSelect = { band ->
                     // A pick replaces whatever a stepper press was still holding.
                     state.dial?.settle()
-                    selectCwBand(mainViewModel, context, band)
+                    // The signal goes on the band's frequency: the dial, one tone below it.
+                    selectCwBand(mainViewModel, context, band, state.toneHz)
                     state.bandSheetOpen = false
                 },
             )

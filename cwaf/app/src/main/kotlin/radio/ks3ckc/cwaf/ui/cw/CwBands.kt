@@ -43,29 +43,31 @@ import radio.ks3ckc.cwaf.ui.components.formatMhz
 import radio.ks3ckc.cwaf.ui.components.selectBandIndex
 
 /**
- * One amateur band, the dial frequency the band picker tunes to on it, and its
- * edges ([lowHz]..[highHz], the widest allocation of any region — the same
- * limits the chassis names the band by). The edges keep the dial steppers on
- * the band; they are not a band plan and say nothing about where CW is allowed.
+ * One amateur band, the frequency the band picker puts the signal on in it
+ * ([onAirHz]), and its edges ([lowHz]..[highHz], the widest allocation of any
+ * region — the same limits the chassis names the band by). The edges keep the
+ * dial steppers on the band; they are not a band plan and say nothing about
+ * where CW is allowed.
  */
-internal data class CwBand(val name: String, val dialHz: Long, val lowHz: Long, val highHz: Long)
+internal data class CwBand(val name: String, val onAirHz: Long, val lowHz: Long, val highHz: Long)
 
 /**
- * The bands the picker offers, each with a dial frequency to start on: the
- * band's CW QRP centre of activity in the IARU Region 1 HF band plan (6m: the
- * CW calling frequency). They are places to start listening, not a band plan —
+ * The bands the picker offers, each with a frequency to start on: the band's
+ * CW QRP centre of activity in the IARU Region 1 HF band plan (6m: the CW
+ * calling frequency). They are places to start listening, not a band plan —
  * the operator tunes from there with the rig's VFO or the Operate screen's
  * dial steppers, and the app follows the dial when rig control is connected.
  *
- * These are dial frequencies in the chassis' sense: the rig is put in USB, the
- * waterfall shows the 3 kHz above the dial, and a keyed tone goes out at dial +
- * tone. So a pick puts the dial on the listed frequency, not the transmitted
- * signal.
+ * These are the frequencies the signal goes on, not dial frequencies. The rig
+ * is put in USB, the waterfall shows the 3 kHz above the dial, and a keyed
+ * tone goes out at dial + tone; so a pick puts the dial one tone below the
+ * listed frequency ([bandPickDialHz]), and the signal on it.
  *
  * The chassis' own band list (assets/bands.txt) holds FT8 dial frequencies, so
- * it is not what a CW picker should offer. A fresh install starts on the 20m
- * entry: it is `GeneralVariables.DEFAULT_BAND`, and a unit test holds the two
- * together.
+ * it is not what a CW picker should offer. A fresh install starts with its
+ * dial on the 20m entry (`GeneralVariables.DEFAULT_BAND`; a unit test holds the
+ * two together), so until a band is picked or a stepper pressed the signal is
+ * one tone above it, and the readout says so.
  */
 internal val CW_BANDS: List<CwBand> = listOf(
     CwBand("160m", 1_836_000, 1_800_000, 2_000_000),
@@ -80,34 +82,28 @@ internal val CW_BANDS: List<CwBand> = listOf(
     CwBand("6m", 50_090_000, 50_000_000, 54_000_000),
 )
 
-/** The chassis' name for the band [dialHz] is in, e.g. "20m". */
-internal fun bandNameOf(dialHz: Long): String = BaseRigOperation.getMeterFromFreq(dialHz)
+/** The chassis' name for the band [hz] is in, e.g. "20m". */
+internal fun bandNameOf(hz: Long): String = BaseRigOperation.getMeterFromFreq(hz)
 
-/** The dial frequency and its band in one line, e.g. "14.060 MHz · 20m" — how a screen reader hears the readout. */
-internal fun cwBandLabel(dialHz: Long): String = "${formatMhz(dialHz)} MHz · ${bandNameOf(dialHz)}"
-
-/** The Operate readout's top line: the dial frequency in MHz, e.g. "14.060". */
-internal fun dialMhzLabel(dialHz: Long): String = formatMhz(dialHz)
-
-/** The Operate readout's caption under the frequency, e.g. "MHz · 20m" ("MHz" alone off the amateur bands). */
-internal fun dialBandCaption(dialHz: Long): String =
-    bandNameOf(dialHz).let { band -> if (band.isBlank()) "MHz" else "MHz · $band" }
-
-/** The picker entry for the band [dialHz] is in, or null when it is on none of them. */
-internal fun cwBandOf(dialHz: Long): CwBand? {
-    val name = bandNameOf(dialHz)
+/** The picker entry for the band [hz] is in, or null when it is on none of them. */
+internal fun cwBandOf(hz: Long): CwBand? {
+    val name = bandNameOf(hz)
     return CW_BANDS.firstOrNull { it.name == name }
 }
+
+/** Where a pick of [band] puts the dial: one tone below the band's frequency, so the signal is on it. */
+internal fun bandPickDialHz(band: CwBand, toneHz: Int): Long = dialForOnAirHz(band.onAirHz, toneHz)
 
 /**
  * Tune to [band] through the chassis' own band-change path, so everything a
  * band change means there happens here too: the frequency is saved, observers
  * are told, and the rig is retuned when rig control (CAT / RTS / DTR) is on.
- * [OperationBand.getIndexByFreq] adds the frequency to the chassis' list when
- * it is not already on it.
+ * What the chassis is given is the dial that puts a tone of [toneHz] on the
+ * band's frequency ([bandPickDialHz]). [OperationBand.getIndexByFreq] adds the
+ * frequency to the chassis' list when it is not already on it.
  */
-internal fun selectCwBand(mainViewModel: MainViewModel, context: Context, band: CwBand) {
-    selectBandIndex(mainViewModel, context, OperationBand.getIndexByFreq(band.dialHz))
+internal fun selectCwBand(mainViewModel: MainViewModel, context: Context, band: CwBand, toneHz: Int) {
+    selectBandIndex(mainViewModel, context, OperationBand.getIndexByFreq(bandPickDialHz(band, toneHz)))
 }
 
 /**
@@ -143,19 +139,19 @@ internal fun rememberDialHz(configLoaded: LiveData<Boolean>? = null): Long {
 }
 
 /**
- * Band picker: one tile per entry in [CW_BANDS], the band [currentDialHz] is in
- * highlighted. Fills its parent (scrim + bottom sheet), so it is hosted by
- * [CwafApp] above the whole screen rather than inside Operate.
+ * Band picker: one tile per entry in [CW_BANDS], the band the signal is in
+ * ([currentOnAirHz]) highlighted. Fills its parent (scrim + bottom sheet), so
+ * it is hosted by [CwafApp] above the whole screen rather than inside Operate.
  */
 @Composable
 internal fun CwBandSheet(
     visible: Boolean,
-    currentDialHz: Long,
+    currentOnAirHz: Long,
     onDismiss: () -> Unit,
     onSelect: (CwBand) -> Unit,
 ) {
     FT8AFBottomSheet(visible = visible, onDismiss = onDismiss) {
-        val current = cwBandOf(currentDialHz)
+        val current = cwBandOf(currentOnAirHz)
         Column(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -180,17 +176,13 @@ internal fun CwBandSheet(
                                 band.name, color = if (selected) Signal else TextPrimary,
                                 fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = GeistMonoFamily,
                             )
-                            Text(formatMhz(band.dialHz), color = TextMuted, fontSize = 10.sp, fontFamily = GeistMonoFamily)
+                            Text(formatMhz(band.onAirHz), color = TextMuted, fontSize = 10.sp, fontFamily = GeistMonoFamily)
                         }
                     }
                 }
             }
             Text(
-                "Each band opens with the dial on its CW QRP frequency; the waterfall shows the " +
-                    "3 kHz above it. With rig control connected the rig follows (in USB), and the " +
-                    "readout tracks the VFO as you tune. The – and + beside the readout move the " +
-                    "dial 1 kHz at a time. Without rig control, this sets the band your QSOs are " +
-                    "logged on.",
+                BAND_SHEET_HELP,
                 color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -198,3 +190,12 @@ internal fun CwBandSheet(
 }
 
 private const val BAND_TILES_PER_ROW = 5
+
+/** The note under the band tiles: what a pick does, and what the Operate readout means. */
+internal const val BAND_SHEET_HELP =
+    "Each band opens with your signal on its CW QRP frequency. The readout is the frequency " +
+        "you send and listen on: the rig's dial plus the tone, since the tone is keyed through " +
+        "the rig in USB. The dial is shown under it; set the rig to that if you tune by hand. " +
+        "With rig control connected the rig follows, and the readout tracks the VFO as you " +
+        "tune. The – and + move your signal 1 kHz at a time; changing the tone moves your " +
+        "signal, not the rig. Without rig control, this sets the band your QSOs are logged on."
