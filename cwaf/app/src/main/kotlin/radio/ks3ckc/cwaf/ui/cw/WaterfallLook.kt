@@ -2,6 +2,7 @@ package radio.ks3ckc.cwaf.ui.cw
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import radio.ks3ckc.cwaf.cw.CwCopy
 import radio.ks3ckc.cwaf.cw.CwSquelchMode
 
 // The waterfall keeps its own colours in both themes. It is a picture of
@@ -44,19 +45,40 @@ internal fun waterfallColor(level: Float): Color {
 }
 
 /**
- * Where the tune marker goes on a waterfall [widthPx] wide: [centerX] is the
- * tone, and [passbandLeft]..[passbandRight] the band the decoder hears.
+ * Where the tune marker goes on a waterfall [widthPx] wide:
+ * [passbandLeft]..[passbandRight] is the window the decoder looks for a station
+ * in, and [centerX] where it is listening inside it.
  */
 internal data class TuneMarker(val centerX: Float, val passbandLeft: Float, val passbandRight: Float)
 
 /**
- * The marker for a tone of [toneHz] heard [halfWidthHz] either side, on a
- * waterfall spanning 0..[spanHz]. Everything is held inside the waterfall, so a
- * tone near an edge still gets a marker.
+ * The marker for a tone of [toneHz] with a window [halfWidthHz] either side, on
+ * a waterfall spanning 0..[spanHz]. The pointer sits on [listeningHz]: the
+ * station the decoder has found in the window, or the tone itself when it has
+ * none. Everything is held inside the waterfall, so a tone near an edge still
+ * gets a marker, and the pointer never leaves its window.
  */
-internal fun tuneMarker(toneHz: Double, halfWidthHz: Double, spanHz: Double, widthPx: Float): TuneMarker {
+internal fun tuneMarker(
+    toneHz: Double,
+    halfWidthHz: Double,
+    spanHz: Double,
+    widthPx: Float,
+    listeningHz: Double = toneHz,
+): TuneMarker {
     fun x(hz: Double): Float = ((hz / spanHz).coerceIn(0.0, 1.0) * widthPx).toFloat()
-    return TuneMarker(x(toneHz), x(toneHz - halfWidthHz), x(toneHz + halfWidthHz))
+    val left = x(toneHz - halfWidthHz)
+    val right = x(toneHz + halfWidthHz)
+    return TuneMarker(x(listeningHz).coerceIn(left, right), left, right)
+}
+
+/**
+ * What the waterfall says about the station being copied — where it is and how
+ * fast it is sending — or null when the decoder is not following one.
+ */
+internal fun copyLabel(copy: CwCopy?): String? = when {
+    copy == null -> null
+    copy.wpm == null -> "${copy.toneHz} Hz"
+    else -> "${copy.toneHz} Hz · ${copy.wpm} WPM"
 }
 
 /** What the Operate header's receive chip says. */

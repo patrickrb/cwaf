@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import com.k1af.ft8af.GeneralVariables
+import radio.ks3ckc.cwaf.cw.CwConfig
 import radio.ks3ckc.cwaf.cw.CwEngine
 import radio.ks3ckc.cwaf.theme.Accent
 import radio.ks3ckc.cwaf.theme.BgApp
@@ -146,9 +147,10 @@ fun OperateScreen(state: CwAppState) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Tone steppers for fine tuning; a tap on the waterfall below
-                // jumps straight to a signal. The tone is both what the decoder
-                // listens for and what TX keys, so tuning to a station also
-                // puts the reply on its frequency.
+                // jumps straight to a signal. The decoder follows a station
+                // anywhere in the bracket around the tone, so near is enough to
+                // copy it; TX keys the tone itself, so tuning onto a station
+                // also puts the reply on its frequency.
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     MiniButton("–") { state.updateMode { it.copy(toneHz = it.toneHz - CwModePrefs.TONE_STEP_HZ) } }
                     Text("TONE ${state.mode.toneHz} Hz", color = Signal, fontSize = 11.sp, fontFamily = GeistMonoFamily)
@@ -334,9 +336,11 @@ internal const val WATERFALL_TEST_TAG = "cw-waterfall"
  * into the new tone (see [toneForWaterfallTap]).
  *
  * The tune marker is a bracket, not a line through the tone: an amber band as
- * wide as the decoder's passband with an edge either side and a pointer on top.
- * The signal being copied shows between the edges instead of hiding under the
- * marker, and what falls inside the bracket is what the decoder hears.
+ * wide as the window the decoder looks for a station in, with an edge either
+ * side and a pointer on top. The signal being copied shows between the edges
+ * instead of hiding under the marker. The pointer sits on the tone until the
+ * decoder finds a station in the window, then moves onto that station, and the
+ * corner of the waterfall says where it is and how fast it is sending.
  */
 @Composable
 private fun Waterfall(engine: CwEngine, modifier: Modifier, onTune: (fraction: Float) -> Unit) {
@@ -373,7 +377,10 @@ private fun Waterfall(engine: CwEngine, modifier: Modifier, onTune: (fraction: F
             }
 
             val config = engine.config
-            val marker = tuneMarker(config.toneHz, config.detectorHalfWidthHz, CwEngine.DISPLAY_MAX_HZ, size.width)
+            val marker = tuneMarker(
+                config.toneHz, CwConfig.CAPTURE_RANGE_HZ, CwEngine.DISPLAY_MAX_HZ, size.width,
+                listeningHz = engine.copy?.toneHz?.toDouble() ?: config.toneHz,
+            )
             val edge = TUNE_MARKER_EDGE.toPx()
             drawRect(
                 TuneMarkerColor.copy(alpha = 0.16f),
@@ -391,6 +398,12 @@ private fun Waterfall(engine: CwEngine, modifier: Modifier, onTune: (fraction: F
                     close()
                 },
                 TuneMarkerColor,
+            )
+        }
+        copyLabel(engine.copy)?.let { label ->
+            Text(
+                label, color = TuneMarkerColor, fontSize = 9.sp, fontFamily = GeistMonoFamily,
+                modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 6.dp, vertical = 3.dp),
             )
         }
         Row(

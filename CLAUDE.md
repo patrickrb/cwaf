@@ -17,8 +17,8 @@ inherited FT8-era ports, not yet ported to CW.
 ## Layout
 
 - **CW modem (pure Kotlin):** `cwaf/app/src/main/kotlin/radio/ks3ckc/cwaf/cw/`
-  — `Morse`, `CwConfig`, `CwEncoder`, `CwDecoder`, `CwEngine`,
-  `CwSidetonePlayer`, `SimpleFft`.
+  — `Morse`, `CwConfig`, `CwEncoder`, `CwDecoder` (with `CwToneTracker` and
+  `CwTimingEstimator`), `CwEngine`, `CwSidetonePlayer`, `SimpleFft`.
 - **CW UI:** `cwaf/app/src/main/kotlin/radio/ks3ckc/cwaf/ui/cw/` — `CwafApp`,
   `OperateScreen`, `TrainerScreen`, `CwScreens`, `CwNavBar`, `CwTrainer`.
 - **App namespace:** Kotlin is `radio.ks3ckc.cwaf.*`; `applicationId` is
@@ -68,7 +68,10 @@ cmd.exe /c "gradlew.bat testDebugUnitTest"
 
 The modem test (`radio.ks3ckc.cwaf.cw.CwModemTest`) is the reference: Morse-table
 checks, encoder→decoder round-trips at several WPM, odd-chunk streaming, light
-noise, squelch, and the TX helpers.
+noise, squelch, and the TX helpers. `CwOffAirTest` is its off-air counterpart:
+the decoder against simulated band conditions from the test-side `CwChannelSim`
+(noise, a sender off the tone and at another speed, hand-sent timing, fading, a
+neighbouring station, receiver AGC).
 
 ## Build & Deploy
 
@@ -148,7 +151,27 @@ with the dial under it, and band picks and the dial steppers are worked out on
 the signal's frequency. The conversion lives in `ui/cw/CwOnAir.kt`; keep it in
 the UI.
 
-The CW **decoder** is the main area for iteration: its tone detection and
-adaptive element/gap timing are tuned for clean signals and standard (PARIS)
-spacing. Robust copy of weak/noisy off-air CW and of heavy Farnsworth spacing is
-the obvious next investment.
+## CW RX path
+
+`CwDecoder` is built for off-air signals. It mixes the audio down around the
+configured tone, and a `CwToneTracker` finds the station within
+`CwConfig.CAPTURE_RANGE_HZ` (±100 Hz) of it and measures the noise beside it; a
+narrow detector then follows that station, and a `CwTimingEstimator` works its
+speed out from the marks and gaps heard, so `CwConfig.charWpm` is only where
+the decoder starts. The squelch opens on a tracked station standing a margin
+over the measured noise floor. The decoder runs about 0.2 s behind its input;
+call `finish()` when a buffer is all there is.
+
+When changing the decoder, measure before and after with the bench — it writes a
+table of error rates over some forty simulated conditions to
+`app/build/cw-bench.txt` — and pin anything newly handled in `CwOffAirTest`:
+
+```
+CW_BENCH=1 ./gradlew testDebugUnitTest --tests "*CwDecoderBench"
+```
+
+Known limits: all of this is tuned against the simulator, not recordings; copy
+falls apart below about −7 dB SNR (2.5 kHz); a station that drifts out of the
+±100 Hz window is lost; two stations inside the window are not separated (the
+stronger wins); a run of marks that is no character in `Morse.TABLE` — a
+run-together `SK`, say — prints nothing.
