@@ -144,6 +144,13 @@ SSB produces real CW on the air (the fldigi approach); the same buffer drives th
 in-app trainer sidetone, but the trainer plays it through `CwSidetonePlayer`
 (speaker only, **no PTT**) so practice never transmits.
 
+Because the tone is keyed through USB, the signal is on **dial + tone**. The
+chassis (`GeneralVariables.band`, the saved `bandFreq`, everything sent to the
+rig) works in dial frequencies; the Operate screen shows the signal's frequency
+with the dial under it, and band picks and the dial steppers are worked out on
+the signal's frequency. The conversion lives in `ui/cw/CwOnAir.kt`; keep it in
+the UI.
+
 ## CW RX path
 
 `CwDecoder` is built for off-air signals. It mixes the audio down around the

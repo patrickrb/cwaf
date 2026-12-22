@@ -14,7 +14,10 @@ import com.k1af.ft8af.rigs.BaseRig
 import kotlinx.coroutines.delay
 import radio.ks3ckc.cwaf.cw.CwEngine
 
-/** One press of a dial stepper: a third of the waterfall's span, so each step keeps what was in view. */
+/**
+ * One press of a dial stepper: a third of the waterfall's span, so each step
+ * keeps what was in view. It is also the grid the signal is stepped along.
+ */
 internal const val DIAL_STEP_HZ = 1_000L
 
 /** A held stepper waits this long, then repeats… */
@@ -41,9 +44,13 @@ internal fun bandEdgesOf(hz: Long): LongRange? =
     CW_BANDS.firstOrNull { hz in it.lowHz..it.highHz }?.let { it.lowHz..it.highHz }
 
 /**
- * The dial frequency one stepper press away from [fromHz]: the next multiple
- * of [stepHz] in [direction] (+1 up, −1 down), so a dial left between steps by
- * the rig's VFO lands on a round number first.
+ * The dial frequency one stepper press away from [fromHz].
+ *
+ * A press moves the signal, not the dial, to a round number: the frequency a
+ * tone of [toneHz] is on ([onAirHz]) goes to its next multiple of [stepHz] in
+ * [direction] (+1 up, −1 down), and the dial to wherever that puts it. So a
+ * signal left between steps, by the rig's VFO or by a change of tone, lands on
+ * a whole kilohertz first. With no tone the dial itself is on the grid.
  *
  * The result stays where the whole waterfall — the [spanHz] above the dial,
  * which is also where a keyed tone goes out — is inside the amateur band
@@ -55,13 +62,16 @@ internal fun steppedDialHz(
     direction: Int,
     stepHz: Long = DIAL_STEP_HZ,
     spanHz: Long = CwEngine.DISPLAY_MAX_HZ.toLong(),
+    toneHz: Int = 0,
 ): Long {
     if (direction == 0 || stepHz <= 0) return fromHz
-    val next = if (direction > 0) {
-        Math.floorDiv(fromHz, stepHz) * stepHz + stepHz
+    val onAir = onAirHz(fromHz, toneHz)
+    val nextOnAir = if (direction > 0) {
+        Math.floorDiv(onAir, stepHz) * stepHz + stepHz
     } else {
-        -Math.floorDiv(-fromHz, stepHz) * stepHz - stepHz
+        -Math.floorDiv(-onAir, stepHz) * stepHz - stepHz
     }
+    val next = nextOnAir - toneHz
     val edges = bandEdgesOf(fromHz) ?: return next.coerceAtLeast(0)
     val low = edges.first
     val top = (edges.last - spanHz).coerceAtLeast(low)
@@ -101,10 +111,15 @@ internal fun tuneChassisDial(hz: Long, rig: BaseRig?, controlMode: Int = General
  * The Operate screen's dial steppers.
  *
  * A press moves the dial through [tune] straight away. The frequency asked for
- * is then held as [commandedHz] — what the readout shows and the next press
- * counts from — until [settle] is called, [DIAL_HOLD_MS] after the last press
- * (see there for why). Settling also saves the frequency through [persist], so
- * the app starts there next time; a held button saves once, not once a step.
+ * is then held as [commandedHz] — what the readout is worked out from and the
+ * next press counts from — until [settle] is called, [DIAL_HOLD_MS] after the
+ * last press (see there for why). Settling also saves the frequency through
+ * [persist], so the app starts there next time; a held button saves once, not
+ * once a step.
+ *
+ * Everything here is the dial frequency, as the chassis and the rig know it.
+ * The readout shows the signal's ([onAirHz]), and a step is taken along the
+ * signal's grid, which is why [step] is told the tone.
  *
  * @param tune    move the dial to a frequency in Hz: the chassis' record of it,
  *                and the rig when rig control is on
@@ -122,17 +137,18 @@ class DialStepper(
     var commands by mutableIntStateOf(0)
         private set
 
-    /** The dial frequency to show and to step from: the one asked for while it is held, else [reportedHz]. */
+    /** The dial frequency to go by and to step from: the one asked for while it is held, else [reportedHz]. */
     fun dialHz(reportedHz: Long): Long = commandedHz ?: reportedHz
 
     /**
-     * Step the dial one [DIAL_STEP_HZ] in [direction] (+1 up, −1 down) from
-     * where it is, [reportedHz] being what the chassis last reported. Returns
-     * whether the dial moved; it does not at a band edge.
+     * Step the signal, [toneHz] above the dial, to its next [DIAL_STEP_HZ] in
+     * [direction] (+1 up, −1 down) from where it is, [reportedHz] being the
+     * dial the chassis last reported. Returns whether the dial moved; it does
+     * not at a band edge.
      */
-    fun step(direction: Int, reportedHz: Long): Boolean {
+    fun step(direction: Int, reportedHz: Long, toneHz: Int): Boolean {
         val from = dialHz(reportedHz)
-        val next = steppedDialHz(from, direction)
+        val next = steppedDialHz(from, direction, toneHz = toneHz)
         if (next == from) return false
         commandedHz = next
         commands++

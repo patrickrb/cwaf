@@ -1,7 +1,13 @@
 package radio.ks3ckc.cwaf.ui.cw
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.MutableLiveData
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -167,22 +174,32 @@ class CwScreensWiringTest {
 
     // ---- Operate: band ----
 
+    /** One of the caption's forms for this dial and tone is on screen (which one depends on the width). */
+    private fun assertADialCaptionIsShown(dialHz: Long, toneHz: Int) {
+        val shown = dialCaptions(dialHz, toneHz).filter {
+            composeRule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(shown).hasSize(1)
+    }
+
     @Test
-    fun operate_bandReadout_isTheDialFrequency_notAFixedLabel() {
+    fun operate_bandReadout_isTheSignalsFrequency_overTheDial() {
+        // The dial is on 7.030.00 and the tone is 650 Hz: the signal is on 7.030.65.
         GeneralVariables.band = 7_030_000
         composeRule.setContent { OperateScreen(newState()) }
 
-        composeRule.onNodeWithText("7.030").assertIsDisplayed()
-        composeRule.onNodeWithText("MHz · 40m").assertIsDisplayed()
-        // One thing to a screen reader, frequency and band together.
-        composeRule.onNodeWithContentDescription("Band, 7.030 MHz · 40m").assertIsDisplayed()
+        composeRule.onNodeWithText("7.030.65").assertIsDisplayed()
+        assertADialCaptionIsShown(7_030_000, 650)
+        // One thing to a screen reader: band, signal and dial together.
+        composeRule.onNodeWithContentDescription("Band, 40m, signal on 7.030.65 MHz, USB dial 7.030.00 MHz")
+            .assertIsDisplayed()
     }
 
     @Test
     fun operate_bandReadout_followsABandChange() {
         GeneralVariables.band = 7_030_000
         composeRule.setContent { OperateScreen(newState()) }
-        composeRule.onNodeWithText("7.030").assertIsDisplayed()
+        composeRule.onNodeWithText("7.030.65").assertIsDisplayed()
 
         // What the band picker and the rig's VFO both do: move the dial, then
         // announce it. The announced index is beside the point here.
@@ -190,8 +207,46 @@ class CwScreensWiringTest {
         GeneralVariables.mutableBandChange.value = GeneralVariables.bandListIndex
         settle()
 
-        composeRule.onNodeWithText("21.060").assertIsDisplayed()
-        composeRule.onNodeWithText("MHz · 15m").assertIsDisplayed()
+        composeRule.onNodeWithText("21.060.65").assertIsDisplayed()
+        assertADialCaptionIsShown(21_060_000, 650)
+        composeRule.onNodeWithContentDescription("Band, 15m, signal on 21.060.65 MHz, USB dial 21.060.00 MHz")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun operate_changingTheTone_movesTheReadout_notTheDial() {
+        GeneralVariables.band = 14_060_000
+        val tuned = mutableListOf<Long>()
+        val state = stateWithDial(tuned)
+        composeRule.setContent { OperateScreen(state) }
+        composeRule.onNodeWithText("14.060.65").assertIsDisplayed()
+
+        // The tone's steppers come before the speed's in the row: 650 to 660 Hz.
+        composeRule.onAllNodesWithText("+")[0].performClick()
+        settle()
+
+        composeRule.onNodeWithText("14.060.66").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Band, 20m, signal on 14.060.66 MHz, USB dial 14.060.00 MHz")
+            .assertIsDisplayed()
+        // Nothing was sent to the rig, and the chassis' dial is where it was.
+        assertThat(tuned).isEmpty()
+        assertThat(GeneralVariables.band).isEqualTo(14_060_000L)
+    }
+
+    @Test
+    fun onAirReadout_withRoom_showsTheFullCaption_andWithNone_theShortest() {
+        var widthDp by mutableStateOf(300)
+        composeRule.setContent { Box(Modifier.width(widthDp.dp)) { OnAirReadout(14_059_350, 650) } }
+
+        composeRule.onNodeWithText("14.060.00").assertIsDisplayed()
+        composeRule.onNodeWithText("20m · USB dial 14.059.35").assertIsDisplayed()
+
+        // No form fits in this: the shortest is shown rather than nothing.
+        widthDp = 4
+        settle()
+
+        composeRule.onAllNodesWithText("20m · USB dial 14.059.35").assertCountEquals(0)
+        composeRule.onAllNodesWithText("dial 14.059.35").assertCountEquals(1)
     }
 
     // ---- Operate: dial steppers ----
@@ -216,7 +271,8 @@ class CwScreensWiringTest {
     }
 
     @Test
-    fun operate_dialSteppers_moveTheDialAKilohertzAtATime() {
+    fun operate_dialSteppers_moveTheSignalAKilohertzAtATime() {
+        // Dial 14.060.00, tone 650 Hz: the signal starts on 14.060.65.
         GeneralVariables.band = 14_060_000
         val tuned = mutableListOf<Long>()
         val state = stateWithDial(tuned)
@@ -225,16 +281,27 @@ class CwScreensWiringTest {
         composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performClick()
         settle()
 
-        assertThat(tuned).containsExactly(14_061_000L)
-        composeRule.onNodeWithText("14.061").assertIsDisplayed()
+        // The signal goes to the next whole kilohertz; what is tuned is the dial for it.
+        assertThat(tuned).containsExactly(14_060_350L)
+        composeRule.onNodeWithText("14.061.00").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription(DIAL_DOWN_DESCRIPTION).performClick()
         settle()
         composeRule.onNodeWithContentDescription(DIAL_DOWN_DESCRIPTION).performClick()
         settle()
 
-        assertThat(tuned).containsExactly(14_061_000L, 14_060_000L, 14_059_000L).inOrder()
-        composeRule.onNodeWithText("14.059").assertIsDisplayed()
+        assertThat(tuned).containsExactly(14_060_350L, 14_059_350L, 14_058_350L).inOrder()
+        composeRule.onNodeWithText("14.059.00").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Band, 20m, signal on 14.059.00 MHz, USB dial 14.058.35 MHz")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun operate_theSteppers_areNamedForTheFrequency_notTheDial() {
+        composeRule.setContent { OperateScreen(newState()) }
+
+        composeRule.onNodeWithContentDescription("Frequency up 1 kHz").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Frequency down 1 kHz").assertIsDisplayed()
     }
 
     @Test
@@ -250,7 +317,7 @@ class CwScreensWiringTest {
         composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performTouchInput { up() }
         settle()
 
-        assertThat(tuned).containsExactly(14_061_000L, 14_062_000L, 14_063_000L, 14_064_000L, 14_065_000L).inOrder()
+        assertThat(tuned).containsExactly(14_060_350L, 14_061_350L, 14_062_350L, 14_063_350L, 14_064_350L).inOrder()
 
         // Letting go stops it.
         composeRule.mainClock.advanceTimeBy(2_000)
@@ -269,14 +336,14 @@ class CwScreensWiringTest {
         composeRule.onNodeWithContentDescription(DIAL_UP_DESCRIPTION).performClick()
         settle()
 
-        // The second press counted from 14.061, not from the stale 14.060.
-        assertThat(tuned).containsExactly(14_061_000L, 14_062_000L).inOrder()
-        composeRule.onNodeWithText("14.062").assertIsDisplayed()
+        // The second press counted from the first, not from the stale 14.060.
+        assertThat(tuned).containsExactly(14_060_350L, 14_061_350L).inOrder()
+        composeRule.onNodeWithText("14.062.00").assertIsDisplayed()
 
         // The hold ends (CwafApp does this on a timer): back to what is reported.
         state.dial!!.settle()
         settle()
-        composeRule.onNodeWithText("14.060").assertIsDisplayed()
+        composeRule.onNodeWithText("14.060.65").assertIsDisplayed()
     }
 
     @Test
@@ -288,7 +355,7 @@ class CwScreensWiringTest {
         settle()
 
         assertThat(GeneralVariables.band).isEqualTo(14_060_000L)
-        composeRule.onNodeWithText("14.060").assertIsDisplayed()
+        composeRule.onNodeWithText("14.060.65").assertIsDisplayed()
     }
 
     @Test
@@ -298,23 +365,24 @@ class CwScreensWiringTest {
         composeRule.setContent { DialHoldEffect(stepper) }
         settle()
 
-        stepper.step(+1, reportedHz = 14_060_000)
+        stepper.step(+1, reportedHz = 14_060_000, toneHz = 650)
         settle()
         composeRule.mainClock.advanceTimeBy(DIAL_HOLD_MS - 600)
-        assertThat(stepper.commandedHz).isEqualTo(14_061_000L)
+        assertThat(stepper.commandedHz).isEqualTo(14_060_350L)
 
         // Another press restarts the hold.
-        stepper.step(+1, reportedHz = 14_060_000)
+        stepper.step(+1, reportedHz = 14_060_000, toneHz = 650)
         settle()
         composeRule.mainClock.advanceTimeBy(DIAL_HOLD_MS - 600)
-        assertThat(stepper.commandedHz).isEqualTo(14_062_000L)
+        assertThat(stepper.commandedHz).isEqualTo(14_061_350L)
         assertThat(saved).isEmpty()
 
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
 
         assertThat(stepper.commandedHz).isNull()
-        assertThat(saved).containsExactly(14_062_000L)
+        // What is saved is the dial, as the chassis reads it back at startup.
+        assertThat(saved).containsExactly(14_061_350L)
     }
 
     // ---- Operate: receive chip ----
@@ -506,8 +574,8 @@ class CwScreensWiringTest {
     @Test
     fun bandReadout_picksUpTheSavedBand_whenItLoadsAfterTheScreenDrew() {
         val configLoaded = MutableLiveData(false)
-        composeRule.setContent { Text(cwBandLabel(rememberDialHz(configLoaded))) }
-        composeRule.onNodeWithText(cwBandLabel(savedBand)).assertIsDisplayed()
+        composeRule.setContent { Text(radioFrequencyLabel(rememberDialHz(configLoaded))) }
+        composeRule.onNodeWithText(radioFrequencyLabel(savedBand)).assertIsDisplayed()
 
         // The startup read writes the saved band without announcing a band
         // change; all the chassis says is that the config has loaded.
@@ -515,7 +583,7 @@ class CwScreensWiringTest {
         configLoaded.value = true
         settle()
 
-        composeRule.onNodeWithText("3.560 MHz · 80m").assertIsDisplayed()
+        composeRule.onNodeWithText("3.560.00").assertIsDisplayed()
     }
 
     // ---- Settings ----

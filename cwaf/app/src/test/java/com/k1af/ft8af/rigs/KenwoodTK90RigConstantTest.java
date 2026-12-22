@@ -73,4 +73,11 @@ public class KenwoodTK90RigConstantTest {
         assertThat(s(KenwoodTK90RigConstant.setTrUSDXPTTState(true))).isEqualTo(";TX0;");
         assertThat(s(KenwoodTK90RigConstant.setTrUSDXPTTState(false))).isEqualTo(";RX;");
     }
+
+    @Test
+    public void tx500SelectsItsSwrMeterBeforeTheSharedMeterRead() {
+        // The TX-500 answers RM; with an SWR reading only once RM1; has selected that meter.
+        assertThat(s(KenwoodTK90RigConstant.setTX500SelectSwrMeter())).isEqualTo("RM1;");
+        assertThat(s(KenwoodTK90RigConstant.setRead590Meters())).isEqualTo("RM;");
+    }
 }

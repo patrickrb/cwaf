@@ -53,6 +53,19 @@ class CwAppStateModeTest {
         assertThat(state.engine.config.toneHz).isEqualTo(650.0)
     }
 
+    @Test
+    fun theStatesTone_isTheToneTheModemKeys_inWholeHertz() {
+        // How far above the dial the signal is: the Operate readout, a band
+        // pick and the dial steppers all go by it.
+        val state = stateWith(FakePrefsStore())
+        assertThat(state.toneHz).isEqualTo(650)
+
+        state.updateMode { it.copy(toneHz = 800) }
+
+        assertThat(state.toneHz).isEqualTo(800)
+        assertThat(state.engine.config.toneHz).isEqualTo(800.0)
+    }
+
     // ---- changing a setting ----
 
     @Test

@@ -9,8 +9,8 @@ name: Android CI & Release
 #   PR to dev/staging/main -> build-only (unsigned), tests
 #   push to main / dev     -> build-only sanity, NO release
 #   push to staging        -> android-dev.<run#> PRERELEASE + Play internal
-#   android-v* tag push    -> GitHub Release with the signed APK attached
-#                             (+ Play production)
+#   android-v* tag push    -> GitHub Release with the signed APK attached,
+#                             announced on Discord (+ Play production)
 # A release is cut deliberately, by pushing an android-v<version> tag. A push
 # to main is NOT a release here: CWAF work items PR straight into main (see
 # CLAUDE.md), so the FT8AF template's "auto-bump a version on every main push"
@@ -360,6 +360,8 @@ jobs:
       # The `secrets` context can't be read from a step-level `if:`, so expose
       # whether the Play service account exists as a plain true/false here.
       HAS_PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      # Likewise for the Discord webhook the release announcement posts to.
+      HAS_DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL != '' }}
 
     steps:
       - name: Checkout repository
@@ -581,6 +583,28 @@ jobs:
             Vibecoded with spite on I-70 enroute to Dayton Hamvention.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tell the Discord releases channel. It runs here, not in a workflow of
+      # its own listening for `on: release`, because a release created with
+      # GITHUB_TOKEN does not trigger other workflows. Best-effort like the
+      # Play publish below: the release is already out, so a Discord outage
+      # must not turn the run red. Skipped while the repo has no
+      # DISCORD_WEBHOOK_URL secret. To announce a tag again by hand, run the
+      # "Discord — release notify" workflow.
+      - name: Announce the release on Discord
+        id: discord_announce
+        if: steps.tag.outputs.should_release == 'true' && env.HAS_DISCORD_WEBHOOK == 'true'
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.tag.outputs.release_tag }}
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/discord_release_notify.py" "$RELEASE_TAG"
+
+      - name: Warn if the Discord announcement failed
+        if: steps.tag.outputs.should_release == 'true' && steps.discord_announce.outcome == 'failure'
+        run: |
+          echo "::warning::The Discord announcement for ${{ steps.tag.outputs.release_tag }} failed (non-blocking). The GitHub Release is published; run the 'Discord — release notify' workflow with this tag to post it again."
 
       # Publishing to Play is a best-effort DEPLOY side-effect, not a build
       # signal — by this point the signed APK/AAB is already built and the
