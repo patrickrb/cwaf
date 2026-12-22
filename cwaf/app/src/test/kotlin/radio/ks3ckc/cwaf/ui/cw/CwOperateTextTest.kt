@@ -82,6 +82,7 @@ class CwOperateTextTest {
         composeRule.setContent { OperateScreen(newState()) }
 
         composeRule.onNodeWithText(RX_HINT_START, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(RX_PANE_LABEL).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(RX_CLEAR_DESCRIPTION).assertDoesNotExist()
     }
 

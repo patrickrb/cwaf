@@ -22,6 +22,12 @@ internal const val KEYER_PLACEHOLDER = "Type a message or tap a macro"
 internal const val KEYER_FIELD_DESCRIPTION = "Message to send"
 internal const val KEYER_CLEAR_DESCRIPTION = "Clear the message"
 
+/**
+ * The RX pane's label. Not "RX": the chip in Operate's header says that while
+ * the decoder is listening, and it is a state there, not a name.
+ */
+internal const val RX_PANE_LABEL = "RECEIVED"
+
 /** What a screen reader calls the RX pane's CLEAR; UI tests find it by it too. */
 internal const val RX_CLEAR_DESCRIPTION = "Clear received text"
 

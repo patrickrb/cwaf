@@ -68,7 +68,7 @@ private val KeyerTextColor = Color(0xFFFFD7A0)
 internal fun RxPaneHeader(hasText: Boolean, onClear: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            "RX", color = TextFaint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+            RX_PANE_LABEL, color = TextFaint, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f).padding(start = 12.dp),
         )
         if (hasText) {
