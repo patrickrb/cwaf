@@ -90,19 +90,19 @@ data class CwConfig(
      */
     val gapUnitSamples: Double get() = sampleRate * (1200.0 / farnsworthWpm) / 1000.0
 
-    /**
-     * How far either side of [toneHz] the decoder hears, in Hz: the corner of
-     * its tone detector's low-pass. A few times the keying (dit) rate — fast
-     * enough to resolve a dit edge, slow enough to reject the tone's own ripple
-     * — so it widens with speed.
-     */
-    val detectorHalfWidthHz: Double get() = ((charWpm / 1.2) * 4.0).coerceIn(40.0, 300.0)
-
     /** Envelope ramp length in samples (clamped so it never exceeds half a dit). */
     val riseSamples: Int
         get() = (sampleRate * riseTimeMs / 1000.0).toInt().coerceIn(0, (ditSamples / 2).toInt().coerceAtLeast(0))
 
     companion object {
+        /**
+         * How far either side of [toneHz] the decoder looks for the station, in
+         * Hz. It follows a signal anywhere in that window, so the tone only has
+         * to be set near the station — about as near as a tap on the waterfall
+         * gets — and a station outside the window is left alone.
+         */
+        const val CAPTURE_RANGE_HZ = 100.0
+
         /**
          * How far above the noise floor [CwSquelchMode.AUTO] opens. Band noise
          * alone reads up to about 7 dB on the decoder's measure (its peaks over

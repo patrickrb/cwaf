@@ -14,8 +14,10 @@ import kotlin.math.sin
  *
  * The noise here is white Gaussian noise across the whole audio band, as an SSB
  * receiver delivers it. The numbers quoted for it come from the detector's
- * bandwidth: at 20 WPM, noise of RMS amplitude r reads about 20·log10(r) − 11.6
- * dB on the decoder's level scale, where a full-scale tone is 0 dB.
+ * bandwidth: at 20 WPM and 12 kHz sampling its 54 ms window passes about a
+ * hundredth of such noise, so noise of RMS amplitude r has a floor of about
+ * 20·log10(r) − 20.3 dB on the decoder's level scale, where a full-scale tone
+ * is 0 dB. RMS 0.05, used throughout, is a floor of about −46 dB.
  */
 class CwSquelchTest {
 
@@ -78,7 +80,7 @@ class CwSquelchTest {
         val cfg = CwConfig()
         val text = "CQ CQ DE W1AW K"
         val keyed = CwEncoder(cfg).encode(text)
-        // Three seconds of band noise, the signal about 30 dB above it, then noise again.
+        // Three seconds of band noise, the signal about 40 dB above its floor, then noise again.
         val audio = over(noise(3.0 + keyed.size.toDouble() / cfg.sampleRate + 3.0, 0.05, cfg, seed = 11), keyed, 3.0, cfg)
 
         assertThat(CwDecoder(cfg).feed(audio).trim()).isEqualTo(text)
@@ -127,12 +129,13 @@ class CwSquelchTest {
 
     @Test
     fun semiAutomatic_opensAtTheOperatorsMargin_notTheAutomaticOne() {
-        // A signal about 20 dB over the noise floor: clear of the automatic
-        // 10 dB, short of a 30 dB margin.
+        // The encoder keys at −6 dB; a tenth of that is −26 dB, about 20 dB
+        // over the noise floor: clear of the automatic 10 dB, short of a 30 dB
+        // margin.
         val base = CwConfig()
         val keyed = CwEncoder(base).encode("CQ CQ CQ")
         val seconds = 2.0 + keyed.size.toDouble() / base.sampleRate + 2.0
-        val audio = over(noise(seconds, 0.05, base, seed = 21), keyed, 2.0, base, gain = 0.2f)
+        val audio = over(noise(seconds, 0.05, base, seed = 21), keyed, 2.0, base, gain = 0.1f)
 
         val automatic = CwDecoder(base)
         assertThat(automatic.feed(audio).trim()).isNotEmpty()
@@ -169,9 +172,10 @@ class CwSquelchTest {
 
     @Test
     fun manual_doesNotFollowTheNoise() {
-        // Noise of RMS 0.05 reads about −38 dB. A level above it keeps the
-        // squelch shut; a level below it lets the noise through — that is what
-        // sets manual apart, and why the settings screen shows the live level.
+        // Noise of RMS 0.05 has a floor of about −46 dB and peaks to about −40.
+        // A level above that keeps the squelch shut; a level below it lets the
+        // noise through — that is what sets manual apart, and why the settings
+        // screen shows the live level.
         val base = CwConfig(squelchMode = CwSquelchMode.MANUAL)
         val hiss = noise(10.0, 0.05, base, seed = 31)
 
@@ -200,30 +204,46 @@ class CwSquelchTest {
     }
 
     @Test
-    fun noiseFloor_tracksTheNoise_justUnderItsAverageLevel() {
+    fun noiseFloor_isTheNoiseTheDetectorPasses() {
         val cfg = CwConfig()
         fun floorOf(rms: Double) = CwDecoder(cfg).apply { feed(noise(8.0, rms, cfg, seed = 41)) }.noiseFloorDb
 
-        // RMS 0.05 averages about −37.6 dB in the detector; the tracker rides
-        // the quieter moments, a few dB under that.
-        assertThat(floorOf(0.05)).isGreaterThan(-46.0)
-        assertThat(floorOf(0.05)).isLessThan(-37.0)
+        // RMS 0.05 is −26 dB across the audio band, and −46.4 dB in the detector.
+        assertThat(floorOf(0.05)).isWithin(1.5).of(-46.4)
         // Ten times the noise, 20 dB more floor.
         assertThat(floorOf(0.5) - floorOf(0.05)).isWithin(1.5).of(20.0)
+    }
+
+    @Test
+    fun level_ofNoise_peaksAFewDecibelsOverItsFloor_andUnderTheAutomaticMargin() {
+        // What the automatic margin rests on: the level the squelch judges by
+        // never gets 10 dB over the floor on noise alone.
+        val cfg = CwConfig()
+        val decoder = CwDecoder(cfg)
+        decoder.feed(noise(3.0, 0.05, cfg, seed = 44))
+        var highest = Double.NEGATIVE_INFINITY
+        val hiss = noise(60.0, 0.05, cfg, seed = 45)
+        var at = 0
+        while (at < hiss.size) {
+            decoder.process(hiss.copyOfRange(at, minOf(at + 1440, hiss.size)))
+            highest = maxOf(highest, decoder.levelDb - decoder.noiseFloorDb)
+            at += 1440
+        }
+        assertThat(highest).isGreaterThan(3.0)
+        assertThat(highest).isLessThan(CwConfig.AUTO_SQUELCH_MARGIN_DB - 1.0)
     }
 
     @Test
     fun noiseFloor_isTrackedInManualModeToo_forTheReadout() {
         val cfg = CwConfig(squelchMode = CwSquelchMode.MANUAL)
         val decoder = CwDecoder(cfg).apply { feed(noise(5.0, 0.05, cfg, seed = 43)) }
-        assertThat(decoder.noiseFloorDb).isGreaterThan(-46.0)
-        assertThat(decoder.noiseFloorDb).isLessThan(-37.0)
+        assertThat(decoder.noiseFloorDb).isWithin(1.5).of(-46.4)
     }
 
     @Test
     fun noiseFloor_barelyMovesDuringKeying() {
-        // A slow tracker on the way up: a signal 30 dB over the noise must not
-        // drag the floor up to itself, or the squelch would shut mid-over.
+        // A signal 40 dB over the noise floor must not drag the floor up
+        // towards itself, or the squelch would shut mid-over.
         val cfg = CwConfig()
         val decoder = CwDecoder(cfg)
         decoder.feed(noise(3.0, 0.05, cfg, seed = 51))
@@ -243,10 +263,4 @@ class CwSquelchTest {
         assertThrows(IllegalArgumentException::class.java) { CwConfig(squelchLevelDb = 3.0) }
     }
 
-    @Test
-    fun detectorWidth_growsWithSpeed_betweenItsLimits() {
-        assertThat(CwConfig(charWpm = 5, farnsworthWpm = 5).detectorHalfWidthHz).isEqualTo(40.0)
-        assertThat(CwConfig(charWpm = 30, farnsworthWpm = 30).detectorHalfWidthHz).isWithin(1e-9).of(100.0)
-        assertThat(CwConfig(charWpm = 120, farnsworthWpm = 120).detectorHalfWidthHz).isEqualTo(300.0)
-    }
 }

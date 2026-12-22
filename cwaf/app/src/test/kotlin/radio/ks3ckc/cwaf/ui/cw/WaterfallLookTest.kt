@@ -4,7 +4,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import radio.ks3ckc.cwaf.cw.CwCopy
 import radio.ks3ckc.cwaf.cw.CwSquelchMode
+import radio.ks3ckc.cwaf.cw.cwCopy
 
 /**
  * How the waterfall and its tune marker look, and what the receive chip says.
@@ -80,6 +82,38 @@ class WaterfallLookTest {
         val fast = tuneMarker(700.0, 200.0, 3000.0, 600f)
         assertThat(fast.passbandRight - fast.passbandLeft).isGreaterThan(slow.passbandRight - slow.passbandLeft)
         assertThat(fast.centerX).isEqualTo(slow.centerX)
+    }
+
+    @Test
+    fun thePointer_goesToTheStationTheDecoderFound_whileTheWindowStaysOnTheTone() {
+        val marker = tuneMarker(toneHz = 650.0, halfWidthHz = 100.0, spanHz = 3000.0, widthPx = 600f, listeningHz = 700.0)
+        assertThat(marker.centerX).isWithin(0.01f).of(140f)
+        assertThat(marker.passbandLeft).isWithin(0.01f).of(110f)
+        assertThat(marker.passbandRight).isWithin(0.01f).of(150f)
+    }
+
+    @Test
+    fun thePointer_neverLeavesItsWindow() {
+        val above = tuneMarker(toneHz = 650.0, halfWidthHz = 100.0, spanHz = 3000.0, widthPx = 600f, listeningHz = 900.0)
+        assertThat(above.centerX).isEqualTo(above.passbandRight)
+        val below = tuneMarker(toneHz = 650.0, halfWidthHz = 100.0, spanHz = 3000.0, widthPx = 600f, listeningHz = 100.0)
+        assertThat(below.centerX).isEqualTo(below.passbandLeft)
+    }
+
+    // ---- what the decoder is copying ----
+
+    @Test
+    fun theCopyLabel_saysWhereTheStationIs_andItsSpeedOnceKnown() {
+        assertThat(copyLabel(null)).isNull()
+        assertThat(copyLabel(CwCopy(toneHz = 712, wpm = null))).isEqualTo("712 Hz")
+        assertThat(copyLabel(CwCopy(toneHz = 712, wpm = 23))).isEqualTo("712 Hz · 23 WPM")
+    }
+
+    @Test
+    fun cwCopy_isOnlyThereWhileTheDecoderHasAStation() {
+        assertThat(cwCopy(locked = false, toneHz = 650.0, speedWpm = 20.0)).isNull()
+        assertThat(cwCopy(locked = true, toneHz = 711.6, speedWpm = null)).isEqualTo(CwCopy(712, null))
+        assertThat(cwCopy(locked = true, toneHz = 711.6, speedWpm = 22.6)).isEqualTo(CwCopy(712, 23))
     }
 
     // ---- the receive chip ----

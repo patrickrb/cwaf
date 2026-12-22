@@ -57,12 +57,19 @@ class CwEngine(
     var squelchOpen by mutableStateOf(false)
         private set
 
-    /** The tone channel's level in dB relative to a full-scale tone; see [CwDecoder.levelDb]. */
+    /** The level in the decoder's passband in dB relative to a full-scale tone; see [CwDecoder.levelDb]. */
     var levelDb by mutableStateOf(CwDecoder.MIN_LEVEL_DB)
         private set
 
     /** The noise floor the squelch is tracking, on the same scale as [levelDb]. */
     var noiseFloorDb by mutableStateOf(CwDecoder.MIN_LEVEL_DB)
+        private set
+
+    /**
+     * The station the decoder is following, or null when it has none and is
+     * simply listening on the configured tone. See [CwCopy].
+     */
+    var copy by mutableStateOf<CwCopy?>(null)
         private set
 
     var listening by mutableStateOf(false)
@@ -85,6 +92,7 @@ class CwEngine(
         if (listening) return
         val hr = hamRecorder ?: return
         decoder = CwDecoder(config)
+        copy = null
         monitor = hr.getVoiceData(CHUNK_MS, false) { data -> onAudio(data) }
         listening = true
     }
@@ -107,6 +115,7 @@ class CwEngine(
             squelchOpen = decoder.squelchOpen
             levelDb = decoder.levelDb
             noiseFloorDb = decoder.noiseFloorDb
+            copy = cwCopy(decoder.toneLocked, decoder.toneHz, decoder.speedWpm)
             spectrum = waterfall.scale(fft.powerDb(chunk, config.sampleRate, DISPLAY_MAX_HZ))
         }
     }
@@ -158,6 +167,7 @@ class CwEngine(
                 start()
             } else {
                 decoder = CwDecoder(newConfig)
+                copy = null
             }
         }
     }
@@ -180,7 +190,10 @@ class CwEngine(
     fun injectLoopbackTest(text: String = LOOPBACK_TEST_TEXT) {
         val samples = CwEncoder(config).encode(cwTxMessage(text))
         synchronized(audioLock) {
-            val out = CwDecoder(config).process(samples)
+            // The decoder runs a little behind its input, and the test signal
+            // ends with barely a word gap: finish() brings out the last character.
+            val test = CwDecoder(config)
+            val out = test.process(samples) + test.finish()
             if (out.isNotEmpty()) appendRx(out)
             spectrum = waterfall.scale(fft.powerDb(samples, config.sampleRate, DISPLAY_MAX_HZ), track = false)
         }
@@ -197,6 +210,19 @@ class CwEngine(
         const val LOOPBACK_TEST_TEXT = "VVV VVV TEST"
     }
 }
+
+/**
+ * A station the decoder has found and is following.
+ *
+ * @param toneHz where it is, to the nearest hertz: within
+ *               [CwConfig.CAPTURE_RANGE_HZ] of the configured tone
+ * @param wpm    its speed, or null until enough of it has been heard to tell
+ */
+data class CwCopy(val toneHz: Int, val wpm: Int?)
+
+/** The decoder's tracking state as the UI shows it: null unless it is [locked] on a station. Pure — unit-tested. */
+internal fun cwCopy(locked: Boolean, toneHz: Double, speedWpm: Double?): CwCopy? =
+    if (locked) CwCopy(Math.round(toneHz).toInt(), speedWpm?.let { Math.round(it).toInt() }) else null
 
 /**
  * Normalise outgoing operator text for keying: trim and collapse internal runs of
