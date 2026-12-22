@@ -84,9 +84,9 @@ import java.util.TimeZone
 @Composable
 fun OperateScreen(state: CwAppState) {
     val engine = state.engine
-    // What the chassis reports — a band pick, or the rig's VFO — except just
-    // after a stepper press, when the frequency asked for is shown instead
-    // (see DialStepper).
+    // The dial the chassis reports — a band pick, or the rig's VFO — except
+    // just after a stepper press, when the dial asked for is used instead
+    // (see DialStepper). The readout is worked out from it; see the band bar.
     val reportedHz = rememberDialHz(state.mainViewModel?.mutableConfigLoaded)
     val dialHz = state.dial?.dialHz(reportedHz) ?: reportedHz
     // Real transmit state from the engine's TX backend (true while an over is on
@@ -247,39 +247,34 @@ fun OperateScreen(state: CwAppState) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The dial frequency, live from the chassis: it follows a pick in
-            // the band sheet and the rig's VFO. Tapping the readout opens the
-            // sheet; the – and + either side move the dial 1 kHz at a time and
-            // repeat while held, for working along a band's CW segment without
-            // reaching for the rig. None of it while keyed: it would move the
-            // rig mid-over.
+            // The frequency the signal is on — the dial, live from the
+            // chassis, plus the tone — over the dial itself (see CwOnAir.kt).
+            // It follows a pick in the band sheet, the rig's VFO and the tone.
+            // Tapping the readout opens the sheet; the – and + either side
+            // move the signal 1 kHz at a time and repeat while held, for
+            // working along a band's CW segment without reaching for the rig.
+            // None of it while keyed: it would move the rig mid-over.
             val dial = state.dial
+            val toneHz = state.toneHz
             Row(
                 Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
                     .background(BgSurface).border(1.dp, Border, RoundedCornerShape(12.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DialStepButton("–", DIAL_DOWN_DESCRIPTION, enabled = dial != null && !txOn) {
-                    dial?.step(-1, reportedHz)
+                    dial?.step(-1, reportedHz, toneHz)
                 }
-                Column(
+                OnAirReadout(
+                    dialHz, toneHz,
                     Modifier.weight(1f).fillMaxHeight()
                         .clickable(enabled = state.mainViewModel != null && !txOn) { state.bandSheetOpen = true }
-                        .semantics(mergeDescendants = true) { contentDescription = "Band, ${cwBandLabel(dialHz)}" },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        dialMhzLabel(dialHz), color = TextPrimary, fontSize = 14.sp, fontFamily = GeistMonoFamily,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                    )
-                    Text(
-                        dialBandCaption(dialHz), color = TextFaint, fontSize = 9.sp, fontFamily = GeistMonoFamily,
-                        maxLines = 1, softWrap = false,
-                    )
-                }
+                        // One thing to a screen reader: band, signal and dial together.
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = bandReadoutDescription(dialHz, toneHz)
+                        },
+                )
                 DialStepButton("+", DIAL_UP_DESCRIPTION, enabled = dial != null && !txOn) {
-                    dial?.step(1, reportedHz)
+                    dial?.step(1, reportedHz, toneHz)
                 }
             }
             // Dev self-test button so decode is visible without a rig
@@ -492,9 +487,13 @@ private fun MacroButton(m: CwMacro, modifier: Modifier, onClick: () -> Unit, onH
     }
 }
 
-/** What a screen reader calls the dial steppers; UI tests find them by it too. */
-internal const val DIAL_DOWN_DESCRIPTION = "Dial down 1 kHz"
-internal const val DIAL_UP_DESCRIPTION = "Dial up 1 kHz"
+/**
+ * What a screen reader calls the dial steppers; UI tests find them by it too.
+ * "Frequency", not "dial": what a press moves to a whole kilohertz is the
+ * frequency the readout shows, the signal's.
+ */
+internal const val DIAL_DOWN_DESCRIPTION = "Frequency down 1 kHz"
+internal const val DIAL_UP_DESCRIPTION = "Frequency up 1 kHz"
 
 /**
  * One end of the dial readout: a press calls [onStep] once, and holding it
@@ -537,7 +536,8 @@ private fun logQso(state: CwAppState) {
     state.log.add(
         0,
         CwLogEntry(
-            call = state.call.uppercase(), band = bandNameOf(GeneralVariables.band), timeUtc = utcNow(),
+            call = state.call.uppercase(), band = loggedBandName(GeneralVariables.band, state.toneHz),
+            timeUtc = utcNow(),
             rstSent = state.rstSent, rstRcvd = state.rstRcvd,
             exchRcvd = state.rcvdExchange, wpm = state.engine.config.charWpm, synced = false,
         ),

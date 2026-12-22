@@ -6,6 +6,7 @@ import androidx.lifecycle.Observer
 import com.google.common.truth.Truth.assertThat
 import com.k1af.ft8af.GeneralVariables
 import com.k1af.ft8af.database.ControlMode
+import com.k1af.ft8af.database.OperationBand
 import com.k1af.ft8af.rigs.BaseRig
 import org.junit.After
 import org.junit.Before
@@ -115,6 +116,24 @@ class CwDialChassisTest {
 
         assertThat(rig.sent).isEmpty()
         assertThat(GeneralVariables.band).isEqualTo(14_061_000L)
+    }
+
+    @Test
+    fun aBandPicksDial_comesBackFromTheChassisBandList_asAsked() {
+        // A pick hands the chassis an index into its band list, and the chassis
+        // tunes to whatever the list holds there. The dial for a pick is one
+        // tone below the band's frequency, which is on no list until asked for.
+        val dial = bandPickDialHz(CW_BANDS.single { it.name == "20m" }, 800)
+        val before = OperationBand.bandList.size
+        val index = OperationBand.getIndexByFreq(dial)
+        try {
+            assertThat(dial).isEqualTo(14_059_200L)
+            assertThat(OperationBand.getBandFreq(index)).isEqualTo(14_059_200L)
+            // Asking again finds the entry instead of adding another.
+            assertThat(OperationBand.getIndexByFreq(dial)).isEqualTo(index)
+        } finally {
+            while (OperationBand.bandList.size > before) OperationBand.bandList.removeAt(OperationBand.bandList.size - 1)
+        }
     }
 
     @Test
