@@ -39,6 +39,8 @@
         <package android:name="radio.ks3ckc.sstvaf" />
         <package android:name="radio.ks3ckc.rttyaf" />
         <package android:name="radio.ks3ckc.jttyaf" />
+        <package android:name="radio.ks3ckc.potaaf" />
+        <package android:name="com.roadsontheair.rota" />
     </queries>
 
     <application
