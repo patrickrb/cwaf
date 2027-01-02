@@ -74,10 +74,20 @@ private fun ScreenTitle(title: String, subtitle: String) {
 
 // ---------------- LOG ----------------
 
+/** Shown on Operate and Log while a contact may not be saved; a tap tries again. */
+@Composable
+internal fun LogFailedBar(state: CwAppState) {
+    if (!state.logFailed) return
+    Text(
+        "Your log is not being saved. Check the phone's free space, then tap here to try again.",
+        color = StatusBad, fontSize = 13.sp,
+        modifier = Modifier.fillMaxWidth().clickable { state.retryLog() }.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
 /** The Log screen's subtitle: the count, and how to change an entry once there is one. */
-internal fun logSubtitle(count: Int, failed: Boolean = false): String {
+internal fun logSubtitle(count: Int): String {
     val qsos = if (count == 1) "1 QSO" else "$count QSOs"
-    if (failed) return "$qsos · the log could not be read or written, so changes are probably not saved"
     return if (count == 0) "$qsos · CW" else "$qsos · CW · tap one to edit or delete"
 }
 
@@ -128,7 +138,8 @@ internal fun LogScreen(state: CwAppState, modal: ModalHost) {
     var deleting by remember { mutableStateOf<Int?>(null) }
 
     Column(Modifier.fillMaxSize().background(BgApp)) {
-        ScreenTitle("Log", logSubtitle(state.log.size, state.logFailed))
+        ScreenTitle("Log", logSubtitle(state.log.size))
+        LogFailedBar(state)
         if (state.log.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No QSOs yet — work someone on Operate.", color = TextFaint, fontSize = 13.sp)

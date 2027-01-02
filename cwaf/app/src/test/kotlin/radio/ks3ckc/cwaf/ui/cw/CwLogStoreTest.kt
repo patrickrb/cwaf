@@ -11,7 +11,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import radio.ks3ckc.cwaf.cw.CwEngine
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /** The contact log on a real (in-memory) database: what one session logs, the next one shows. */
 @RunWith(RobolectricTestRunner::class)
@@ -87,22 +89,61 @@ class CwLogStoreTest {
     }
 
     @Test
-    fun aFailedWrite_isReported_andTheContactStaysOnScreen() {
-        val state = session()
-        assertThat(state.logFailed).isFalse()
-        opr.db.close()
+    fun aFailedWrite_isReported_andARetrySavesIt() {
+        session().apply { listOf("OLD1", "OLD2").forEach { addLogEntry(entry(it, jan1)) } }
+        var broken = false
+        val state = session(SqliteCwLogStore({ check(!broken) { "disk full" }; opr.db }, { it.run() }))
+        broken = true
 
-        state.addLogEntry(entry("W1AW", jan1))
+        state.addLogEntry(entry("W1AW", jan1 + 60_000))
+        state.deleteLogEntry(1)
 
         assertThat(state.logFailed).isTrue()
-        assertThat(state.log.map { it.call }).containsExactly("W1AW")
-        assertThat(logSubtitle(1, failed = true)).contains("not saved")
+        assertThat(state.log.map { it.call }).containsExactly("W1AW", "OLD1").inOrder()
+        state.retryLog()
+        assertThat(state.logFailed).isTrue() // still broken, still said
+
+        broken = false
+        state.retryLog()
+        assertThat(state.logFailed).isFalse()
+        assertThat(session().log.toList()).isEqualTo(state.log.toList())
     }
 
     @Test
-    fun dupes_areTheSameStationOnTheSameUtcDay() {
+    fun aFailedRead_isReported_andARetryShowsTheSavedContactsOnce() {
+        session().addLogEntry(entry("W1AW", jan1))
+        var broken = true
+        val state = session(SqliteCwLogStore({ check(!broken) { "busy" }; opr.db }, { it.run() }))
+        assertThat(state.logFailed).isTrue()
+
+        broken = false
+        state.addLogEntry(entry("K1AF", jan1 + 60_000)) // saved: a retry must not show it twice
+        state.retryLog()
+
+        assertThat(state.log.map { it.call }).containsExactly("K1AF", "W1AW").inOrder()
+    }
+
+    @Test
+    fun flush_waitsForQueuedWrites_butNotForever() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            session(store(executor)).addLogEntry(entry("W1AW", jan1))
+            assertThat(flushCwLog(10_000, executor)).isTrue()
+            assertThat(session().log.map { it.call }).containsExactly("W1AW")
+
+            val release = CountDownLatch(1)
+            executor.execute { release.await() }
+            assertThat(flushCwLog(50, executor)).isFalse()
+            release.countDown()
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun dupes_areTheSameStationWithin24Hours_acrossUtcMidnight() {
         val log = listOf(entry("W1AW", jan1))
-        assertThat(isDupe(log, "w1aw", jan1 + 3_600_000)).isTrue()
+        assertThat(isDupe(log, "w1aw", jan1 + 12 * 3_600_000)).isTrue()
         assertThat(isDupe(log, "W1AW", jan1 + 86_400_000)).isFalse()
         assertThat(isDupe(log, "K1AF", jan1)).isFalse()
         assertThat(isDupe(log, "", jan1)).isFalse()

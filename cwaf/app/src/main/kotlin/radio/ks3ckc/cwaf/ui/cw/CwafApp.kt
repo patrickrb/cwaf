@@ -219,12 +219,33 @@ class CwAppState(
 
     private val onLogError = { logFailed = true }
 
+    @Volatile private var logLoaded = false
+
+    /** What was deleted this session, so a retry can finish a delete that failed. */
+    private val deletedLogIds = mutableSetOf<String>()
+
     /**
      * Ask the store for the saved contacts. They go below anything logged while
      * the read was running, so the position of an entry being edited holds.
      */
     fun loadLog() {
-        logStore.load(onLogError) { saved -> log.addAll(saved) }
+        logStore.load(onLogError) { saved ->
+            logLoaded = true
+            val shown = log.mapTo(HashSet()) { it.id }
+            log.addAll(saved.filter { it.id !in shown })
+        }
+    }
+
+    /**
+     * Try again after [logFailed]: read the log if that never worked, and write
+     * everything on screen. Rows that were already saved are unchanged by it.
+     */
+    fun retryLog() {
+        logFailed = false
+        val onScreen = log.toList()
+        if (!logLoaded) loadLog()
+        deletedLogIds.forEach { logStore.delete(it, onLogError) }
+        onScreen.forEach { logStore.save(it, onLogError) }
     }
 
     /** Log a contact: newest first on screen, and saved. */
@@ -244,7 +265,9 @@ class CwAppState(
     /** Remove the log entry at [index] (Log screen → delete). */
     fun deleteLogEntry(index: Int) {
         if (index !in log.indices) return
-        logStore.delete(log.removeAt(index).id, onLogError)
+        val id = log.removeAt(index).id
+        deletedLogIds += id
+        logStore.delete(id, onLogError)
     }
 
     /** Whether the band picker is open. Opened from Operate's band bar, hosted by [CwafApp]. */

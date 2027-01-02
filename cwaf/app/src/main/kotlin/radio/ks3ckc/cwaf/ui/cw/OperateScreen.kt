@@ -176,6 +176,8 @@ fun OperateScreen(state: CwAppState) {
             KeyerRow(state, txOn)
         }
 
+        LogFailedBar(state)
+
         // ---- Entry row ----
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),

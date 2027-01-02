@@ -749,6 +749,7 @@ class ComposeMainActivity : AppCompatActivity() {
         mainViewModel.ft8SignalListener.stopListen()
         mainViewModel.hamRecorder?.stopRecord()
         mainViewModel.utcTimer?.delete()
+        radio.ks3ckc.cwaf.ui.cw.flushCwLog()
         System.exit(0)
     }
 }

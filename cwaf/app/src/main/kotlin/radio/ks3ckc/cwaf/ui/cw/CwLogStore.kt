@@ -9,7 +9,10 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Where logged contacts are kept between sessions. Each entry is written on its
@@ -122,11 +125,25 @@ class SqliteCwLogStore(
 /** One thread for the whole process, so a recreated activity's read still follows earlier writes. */
 private val logExecutor = Executors.newSingleThreadExecutor { Thread(it, "cw-log") }
 
+/**
+ * Wait for queued log writes, for at most [timeoutMs]. Call before ending the
+ * process, which would otherwise drop a contact logged a moment earlier.
+ */
+internal fun flushCwLog(timeoutMs: Long = 2_000, executor: ExecutorService = logExecutor): Boolean = try {
+    executor.submit {}.get(timeoutMs, TimeUnit.MILLISECONDS)
+    true
+} catch (e: TimeoutException) {
+    Log.e("CwLogStore", "contact log still busy at exit", e)
+    false
+}
+
 /** The app's [CwLogStore]: the database of [databaseOpr], used off the main thread. */
 fun sqliteCwLogStore(databaseOpr: DatabaseOpr): CwLogStore = SqliteCwLogStore({ databaseOpr.db }, logExecutor)
 
 private fun utcFormat(pattern: String, timeMs: Long): String =
     SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(timeMs))
+
+private const val DUPE_WINDOW_MS = 24 * 60 * 60 * 1000L
 
 /** The time of day a contact is shown with, UTC. */
 internal fun utcTime(timeMs: Long): String = utcFormat("HH:mm:ss", timeMs)
@@ -139,11 +156,11 @@ internal fun loggedWhen(entry: CwLogEntry): String =
     if (entry.timeMs > 0) "${utcDate(entry.timeMs)} ${entry.timeUtc}z" else "${entry.timeUtc}z"
 
 /**
- * Whether [call] is already in [log] today (UTC). The log goes back further
- * than today, and a station worked last month is not a duplicate.
+ * Whether [call] was worked in the 24 hours before [nowMs]. The log goes back
+ * further, and a station worked last month is not a duplicate. Not the UTC
+ * date: that changes in the middle of an evening's operating in the Americas.
  */
 internal fun isDupe(log: List<CwLogEntry>, call: String, nowMs: Long): Boolean {
     if (call.isBlank()) return false
-    val today = utcDate(nowMs)
-    return log.any { it.call.equals(call, ignoreCase = true) && utcDate(it.timeMs) == today }
+    return log.any { it.call.equals(call, ignoreCase = true) && nowMs - it.timeMs < DUPE_WINDOW_MS }
 }
