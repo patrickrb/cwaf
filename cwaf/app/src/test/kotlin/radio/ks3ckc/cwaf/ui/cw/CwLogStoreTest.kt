@@ -10,6 +10,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import radio.ks3ckc.cwaf.cw.CwEngine
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
@@ -149,7 +150,9 @@ class CwLogStoreTest {
         assertThat(isDupe(log, "", jan1)).isFalse()
     }
 
+    // 34 as well: before Android 15 a repeated query can report the columns from before an upgrade.
     @Test
+    @Config(sdk = [34, 35])
     fun aLogMadeBy050_isKept_andTakesNewContacts() {
         opr.db.execSQL(
             "CREATE TABLE cw_log (id TEXT PRIMARY KEY NOT NULL, call TEXT NOT NULL, band TEXT NOT NULL, " +

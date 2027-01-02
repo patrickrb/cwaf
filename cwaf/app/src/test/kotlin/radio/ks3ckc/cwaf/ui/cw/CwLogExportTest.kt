@@ -47,11 +47,25 @@ class CwLogExportTest {
 
     @Test
     fun emptyAndUnknownValues_areLeftOut() {
-        // 11m is not an ADIF band, and a bad one makes importers reject the record.
-        val bare = logged.copy(band = "11m", freqHz = 0, exchRcvd = "", myCall = "", rstRcvd = " ")
+        val bare = logged.copy(freqHz = 0, exchRcvd = "", myCall = "", rstRcvd = " ")
         assertThat(records(bare)).containsExactly(
             "<CALL:4>W1AW <QSO_DATE:8>20270101 <TIME_ON:6>140510 <MODE:2>CW <RST_SENT:3>599 <EOR>",
         )
+    }
+
+    @Test
+    fun theBand_isAdifsNameForTheFrequency_notTheOneOnScreen() {
+        fun band(hz: Long) = records(logged.copy(band = "\u0666\u0660m", freqHz = hz)).single()
+        assertThat(band(5_332_000)).contains("<BAND:3>60m <FREQ:8>5.332000 ")
+        assertThat(band(70_090_000)).contains("<BAND:2>4m ")
+        assertThat(band(136_500)).contains("<BAND:5>2190m <FREQ:8>0.136500 ")
+        // 11m is not an ADIF band, and a name importers do not know makes them reject the contact.
+        assertThat(band(27_265_000)).doesNotContain("BAND")
+    }
+
+    @Test
+    fun everyBandThePickerOffers_hasTheSameNameInAdif() {
+        CW_BANDS.forEach { assertThat(adifBand(it.onAirHz)).isEqualTo(it.name) }
     }
 
     @Test

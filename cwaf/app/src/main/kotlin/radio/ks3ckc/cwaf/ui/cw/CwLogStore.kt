@@ -118,7 +118,12 @@ class SqliteCwLogStore(
     /** Create the table, or bring one made by 0.5.0, which had no my_call, up to date. */
     private fun prepareTable(db: SQLiteDatabase) {
         db.execSQL(CREATE_TABLE)
-        val columns = db.rawQuery("SELECT * FROM $TABLE LIMIT 0", null).use { it.columnNames }
+        // Asked for as rows. Before Android 15 the column names of a repeated SELECT
+        // come from a cached statement, and still lack my_call after it is added.
+        val columns = db.rawQuery("PRAGMA table_info($TABLE)", null).use { c ->
+            val name = c.getColumnIndexOrThrow("name")
+            buildList { while (c.moveToNext()) add(c.getString(name)) }
+        }
         if ("my_call" !in columns) db.execSQL("ALTER TABLE $TABLE ADD COLUMN my_call TEXT NOT NULL DEFAULT ''")
     }
 
@@ -139,11 +144,15 @@ private val logExecutor = Executors.newSingleThreadExecutor { Thread(it, "cw-log
  * Wait for queued log writes, for at most [timeoutMs]. Call before ending the
  * process, which would otherwise drop a contact logged a moment earlier.
  */
-internal fun flushCwLog(timeoutMs: Long = 2_000, executor: ExecutorService = logExecutor): Boolean = try {
+internal fun flushCwLog(timeoutMs: Long = 2_000, executor: ExecutorService = logExecutor): Boolean =
+    finishQueued(executor, timeoutMs)
+
+/** Wait until everything queued on [executor] has run, for at most [timeoutMs]; false if it has not. */
+internal fun finishQueued(executor: ExecutorService, timeoutMs: Long): Boolean = try {
     executor.submit {}.get(timeoutMs, TimeUnit.MILLISECONDS)
     true
 } catch (e: TimeoutException) {
-    Log.e("CwLogStore", "contact log still busy at exit", e)
+    Log.e("CwLogStore", "still writing at exit", e)
     false
 }
 

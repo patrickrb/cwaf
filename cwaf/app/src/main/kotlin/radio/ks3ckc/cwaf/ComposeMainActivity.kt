@@ -750,6 +750,7 @@ class ComposeMainActivity : AppCompatActivity() {
         mainViewModel.hamRecorder?.stopRecord()
         mainViewModel.utcTimer?.delete()
         radio.ks3ckc.cwaf.ui.cw.flushCwLog()
+        radio.ks3ckc.cwaf.ui.cw.flushCwExport()
         System.exit(0)
     }
 }

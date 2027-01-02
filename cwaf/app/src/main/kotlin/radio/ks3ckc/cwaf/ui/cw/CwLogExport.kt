@@ -17,22 +17,44 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.k1af.ft8af.BuildConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import radio.ks3ckc.cwaf.theme.Signal
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.Executors
 
-/** The bands a contact can be logged on that ADIF has a name for; 11m, for one, is not. */
-private val ADIF_BANDS = setOf(
-    "2200m", "630m", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m",
-    "1.25m", "70cm", "33cm", "23cm",
+/** ADIF's bands, by the frequencies in Hz it gives them. */
+private val ADIF_BANDS = listOf(
+    "2190m" to 135_700L..137_800L, "630m" to 472_000L..479_000L, "160m" to 1_800_000L..2_000_000L,
+    "80m" to 3_500_000L..4_000_000L, "60m" to 5_060_000L..5_450_000L, "40m" to 7_000_000L..7_300_000L,
+    "30m" to 10_100_000L..10_150_000L, "20m" to 14_000_000L..14_350_000L, "17m" to 18_068_000L..18_168_000L,
+    "15m" to 21_000_000L..21_450_000L, "12m" to 24_890_000L..24_990_000L, "10m" to 28_000_000L..29_700_000L,
+    "8m" to 40_000_000L..45_000_000L, "6m" to 50_000_000L..54_000_000L, "4m" to 70_000_000L..71_000_000L,
+    "2m" to 144_000_000L..148_000_000L, "1.25m" to 222_000_000L..225_000_000L,
+    "70cm" to 420_000_000L..450_000_000L, "33cm" to 902_000_000L..928_000_000L,
+    "23cm" to 1_240_000_000L..1_300_000_000L,
 )
+
+/**
+ * ADIF's name for the band [freqHz] is in, or "" when it has none (11m). Not the
+ * name on screen: that can be one ADIF does not know, or in the phone's own digits.
+ */
+internal fun adifBand(freqHz: Long): String = ADIF_BANDS.firstOrNull { freqHz in it.second }?.first.orEmpty()
+
+/** Writes exports one at a time, and outlives the screen they were started from. */
+private val exportExecutor = Executors.newSingleThreadExecutor { Thread(it, "cw-export") }
+
+/** Let an export that is being written finish, within reason, before the process ends. */
+internal fun flushCwExport(): Boolean = finishQueued(exportExecutor, EXPORT_EXIT_WAIT_MS)
+
+/** Short of the 5 s after which Android calls the app unresponsive, with the log's own 2 s. */
+private const val EXPORT_EXIT_WAIT_MS = 2_500L
 
 /**
  * [entries] as an ADIF file, oldest first, for importing into another logbook.
@@ -51,7 +73,7 @@ internal fun adifLog(entries: List<CwLogEntry>, version: String, nowMs: Long): S
         field("QSO_DATE", adifDate(e.timeMs))
         field("TIME_ON", adifTime(e.timeMs))
         field("MODE", "CW")
-        if (e.band in ADIF_BANDS) field("BAND", e.band)
+        field("BAND", adifBand(e.freqHz))
         if (e.freqHz > 0) field("FREQ", String.format(Locale.US, "%d.%06d", e.freqHz / 1_000_000, e.freqHz % 1_000_000))
         field("RST_SENT", e.rstSent)
         field("RST_RCVD", e.rstRcvd)
@@ -86,10 +108,13 @@ internal fun LogExportRow(entries: List<CwLogEntry>) {
         if (uri == null) return@rememberLauncherForActivityResult
         val count = entries.size
         val text = export()
-        scope.launch {
-            // Leaving the screen must not cut the file short.
-            val saved = withContext(NonCancellable + Dispatchers.IO) { writeLog(context, uri, text) }
-            context.toast(if (saved) "Saved ${qsoCount(count)}" else "The log could not be saved there")
+        // Not the screen's scope: leaving it must neither cut the file short nor hide a failure.
+        val app = context.applicationContext
+        exportExecutor.execute {
+            val saved = writeLog(app, uri, text)
+            ContextCompat.getMainExecutor(app).execute {
+                app.toast(if (saved) "Saved ${qsoCount(count)}" else "The log could not be saved there")
+            }
         }
     }
     Row(Modifier.padding(horizontal = 4.dp)) {
