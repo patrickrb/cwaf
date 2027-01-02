@@ -722,6 +722,19 @@ class CwScreensWiringTest {
     }
 
     @Test
+    fun log_offersTheExport_onlyOnceThereIsSomethingInIt() {
+        val state = newState()
+        composeRule.setContent { LogScreen(state, inPlace) }
+        composeRule.onNodeWithText("Save ADIF file").assertDoesNotExist()
+
+        state.addLogEntry(logged)
+        settle()
+
+        composeRule.onNodeWithText("Save ADIF file").assertIsDisplayed()
+        composeRule.onNodeWithText("Share").assertIsDisplayed()
+    }
+
+    @Test
     fun log_cancellingAnEdit_changesNothing() {
         val state = newState().apply { log.add(logged) }
         composeRule.setContent { LogScreen(state, inPlace) }

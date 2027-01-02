@@ -72,6 +72,7 @@ class SqliteCwLogStore(
                             call = text("call"), band = text("band"), timeUtc = utcTime(timeMs),
                             rstSent = text("rst_sent"), rstRcvd = text("rst_rcvd"), exchRcvd = text("exch_rcvd"),
                             wpm = long("wpm").toInt(), id = text("id"), timeMs = timeMs, freqHz = long("freq_hz"),
+                            myCall = text("my_call"),
                         ),
                     )
                 }
@@ -90,6 +91,7 @@ class SqliteCwLogStore(
             put("rst_rcvd", entry.rstRcvd)
             put("exch_rcvd", entry.exchRcvd)
             put("wpm", entry.wpm)
+            put("my_call", entry.myCall)
         }
         // Update first, so an edited contact keeps its rowid and its place in the list.
         if (db.update(TABLE, row, "id = ?", arrayOf(entry.id)) == 0) {
@@ -105,7 +107,7 @@ class SqliteCwLogStore(
     private fun run(onError: () -> Unit, task: (SQLiteDatabase) -> Unit) = executor.execute {
         try {
             val db = database()
-            db.execSQL(CREATE_TABLE)
+            prepareTable(db)
             task(db)
         } catch (e: RuntimeException) { // SQLiteException, or a closed database
             Log.e("CwLogStore", "contact log: ${e.message}", e)
@@ -113,12 +115,20 @@ class SqliteCwLogStore(
         }
     }
 
+    /** Create the table, or bring one made by 0.5.0, which had no my_call, up to date. */
+    private fun prepareTable(db: SQLiteDatabase) {
+        db.execSQL(CREATE_TABLE)
+        val columns = db.rawQuery("SELECT * FROM $TABLE LIMIT 0", null).use { it.columnNames }
+        if ("my_call" !in columns) db.execSQL("ALTER TABLE $TABLE ADD COLUMN my_call TEXT NOT NULL DEFAULT ''")
+    }
+
     private companion object {
         const val TABLE = "cw_log"
         const val CREATE_TABLE =
             "CREATE TABLE IF NOT EXISTS $TABLE (id TEXT PRIMARY KEY NOT NULL, call TEXT NOT NULL, " +
                 "band TEXT NOT NULL, freq_hz INTEGER NOT NULL, time_ms INTEGER NOT NULL, " +
-                "rst_sent TEXT NOT NULL, rst_rcvd TEXT NOT NULL, exch_rcvd TEXT NOT NULL, wpm INTEGER NOT NULL)"
+                "rst_sent TEXT NOT NULL, rst_rcvd TEXT NOT NULL, exch_rcvd TEXT NOT NULL, wpm INTEGER NOT NULL, " +
+                "my_call TEXT NOT NULL DEFAULT '')"
     }
 }
 

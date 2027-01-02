@@ -43,6 +43,8 @@ data class CwLogEntry(
     val timeMs: Long = 0,
     /** The frequency the signal was on, in Hz. */
     val freqHz: Long = 0,
+    /** The callsign we were using; "" when none was set, or not recorded (0.5.0). */
+    val myCall: String = "",
 )
 
 /** One programmable CW macro (function-key text with {VAR} substitutions). */

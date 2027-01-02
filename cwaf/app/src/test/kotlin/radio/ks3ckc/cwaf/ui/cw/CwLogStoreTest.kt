@@ -43,7 +43,7 @@ class CwLogStoreTest {
 
     private fun entry(call: String, timeMs: Long) = CwLogEntry(
         call = call, band = "20m", timeUtc = utcTime(timeMs), rstSent = "599", rstRcvd = "579",
-        exchRcvd = "O'BRIEN \"CT\"", wpm = 22, timeMs = timeMs, freqHz = 14_030_650,
+        exchRcvd = "O'BRIEN \"CT\"", wpm = 22, timeMs = timeMs, freqHz = 14_030_650, myCall = "K1AF",
     )
 
     private val jan1 = 1_798_812_310_000 // 2027-01-01 14:05:10 UTC
@@ -147,6 +147,21 @@ class CwLogStoreTest {
         assertThat(isDupe(log, "W1AW", jan1 + 86_400_000)).isFalse()
         assertThat(isDupe(log, "K1AF", jan1)).isFalse()
         assertThat(isDupe(log, "", jan1)).isFalse()
+    }
+
+    @Test
+    fun aLogMadeBy050_isKept_andTakesNewContacts() {
+        opr.db.execSQL(
+            "CREATE TABLE cw_log (id TEXT PRIMARY KEY NOT NULL, call TEXT NOT NULL, band TEXT NOT NULL, " +
+                "freq_hz INTEGER NOT NULL, time_ms INTEGER NOT NULL, rst_sent TEXT NOT NULL, " +
+                "rst_rcvd TEXT NOT NULL, exch_rcvd TEXT NOT NULL, wpm INTEGER NOT NULL)",
+        )
+        opr.db.execSQL("INSERT INTO cw_log VALUES ('a', 'W1AW', '20m', 14030650, $jan1, '599', '579', '', 20)")
+
+        session().addLogEntry(entry("K1ABC", jan1 + 60_000))
+
+        assertThat(session().log.map { it.call to it.myCall })
+            .containsExactly("K1ABC" to "K1AF", "W1AW" to "").inOrder()
     }
 
     @Test

@@ -542,7 +542,7 @@ private fun logQso(state: CwAppState) {
             timeUtc = utcTime(now),
             rstSent = state.rstSent, rstRcvd = state.rstRcvd,
             exchRcvd = state.rcvdExchange, wpm = state.engine.config.charWpm,
-            timeMs = now, freqHz = onAirHz(dialHz, state.toneHz),
+            timeMs = now, freqHz = onAirHz(dialHz, state.toneHz), myCall = state.myCall,
         ),
     )
     state.call = ""
