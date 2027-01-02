@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -483,12 +484,16 @@ fun CwSettingsScreen(state: CwAppState) {
     }
 }
 
+/** Google Play requires this link inside the app as well as on the store page. */
+internal const val PRIVACY_POLICY_URL = "https://cwaf.app/privacy"
+
 @Composable
 private fun CwSettingsLanding(
     state: CwAppState,
     available: List<CwSettingsPage>,
     onOpen: (CwSettingsPage) -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Settings", settingsSubtitle(state.myCall, BuildConfig.VERSION_NAME))
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -500,6 +505,10 @@ private fun CwSettingsLanding(
                     CwSettingsPage.CW_MODE ->
                         SettingRow("CW Mode", cwModeSummary(state.mode)) { onOpen(page) }
                 }
+            }
+            // A device with no browser must not crash here.
+            SettingRow("Privacy policy", "What CWAF does with your information") {
+                runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) }
             }
         }
     }
