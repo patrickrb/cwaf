@@ -600,6 +600,28 @@ class CwScreensWiringTest {
     }
 
     @Test
+    fun settings_privacyPolicy_opensThePolicyPage() {
+        val opened = mutableListOf<String>()
+        val handler = object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+                throw IllegalArgumentException("no browser") // must not crash the screen
+            }
+        }
+        val state = newState()
+        composeRule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalUriHandler provides handler,
+            ) { CwSettingsScreen(state) }
+        }
+
+        composeRule.onNodeWithText("Privacy policy").performClick()
+        settle()
+
+        assertThat(opened).containsExactly("https://cwaf.app/privacy")
+    }
+
+    @Test
     fun settings_tappingCwMode_opensIt_andBackReturnsToTheList() {
         val state = newState()
         composeRule.setContent { CwSettingsScreen(state) }
