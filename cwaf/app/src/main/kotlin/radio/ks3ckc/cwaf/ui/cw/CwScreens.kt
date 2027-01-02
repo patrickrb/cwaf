@@ -74,6 +74,17 @@ private fun ScreenTitle(title: String, subtitle: String) {
 
 // ---------------- LOG ----------------
 
+/** Shown on Operate and Log while a contact may not be saved; a tap tries again. */
+@Composable
+internal fun LogFailedBar(state: CwAppState) {
+    if (!state.logFailed) return
+    Text(
+        "Your log is not being saved. Check the phone's free space, then tap here to try again.",
+        color = StatusBad, fontSize = 13.sp,
+        modifier = Modifier.fillMaxWidth().clickable { state.retryLog() }.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
 /** The Log screen's subtitle: the count, and how to change an entry once there is one. */
 internal fun logSubtitle(count: Int): String {
     val qsos = if (count == 1) "1 QSO" else "$count QSOs"
@@ -128,6 +139,7 @@ internal fun LogScreen(state: CwAppState, modal: ModalHost) {
 
     Column(Modifier.fillMaxSize().background(BgApp)) {
         ScreenTitle("Log", logSubtitle(state.log.size))
+        LogFailedBar(state)
         if (state.log.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No QSOs yet — work someone on Operate.", color = TextFaint, fontSize = 13.sp)
@@ -151,7 +163,7 @@ internal fun LogScreen(state: CwAppState, modal: ModalHost) {
                                 Text("${e.band} · ${e.wpm} WPM", color = TextMuted, fontSize = 12.sp, fontFamily = GeistMonoFamily)
                             }
                             val exch = if (e.exchRcvd.isNotBlank()) " · ${e.exchRcvd}" else ""
-                            Text("${e.timeUtc}z · S ${e.rstSent} · R ${e.rstRcvd}$exch", color = TextMuted, fontSize = 12.sp, fontFamily = GeistMonoFamily, modifier = Modifier.padding(top = 3.dp))
+                            Text("${loggedWhen(e)} · S ${e.rstSent} · R ${e.rstRcvd}$exch", color = TextMuted, fontSize = 12.sp, fontFamily = GeistMonoFamily, modifier = Modifier.padding(top = 3.dp))
                         }
                         Text("›", color = TextFaint, fontSize = 18.sp)
                     }
@@ -456,10 +468,9 @@ internal fun availableSettingsPages(hasChassis: Boolean): List<CwSettingsPage> =
  * Audio is the screen the rest of the AF family uses (rig model, connection,
  * audio devices, levels), less its FT8-only rows; CW Mode is this app's own.
  *
- * There is no Logging & Sync row. The CW log is held in memory (see
- * [CwLogEntry]) and never reaches the database that Cloudlog / QRZ upload
- * reads from, so a screen for configuring those uploads would configure
- * nothing. It belongs here once QSOs are persisted.
+ * There is no Logging & Sync row. The CW log has its own table (see
+ * [SqliteCwLogStore]), not the one Cloudlog / QRZ upload reads from, so a
+ * screen for configuring those uploads would configure nothing.
  */
 @Composable
 fun CwSettingsScreen(state: CwAppState) {

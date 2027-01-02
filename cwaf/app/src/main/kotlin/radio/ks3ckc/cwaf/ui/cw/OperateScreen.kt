@@ -77,10 +77,6 @@ import radio.ks3ckc.cwaf.theme.TextFaint
 import radio.ks3ckc.cwaf.theme.TextMuted
 import radio.ks3ckc.cwaf.theme.TextPrimary
 import kotlinx.coroutines.flow.collectLatest
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 
 @Composable
 fun OperateScreen(state: CwAppState) {
@@ -95,10 +91,10 @@ fun OperateScreen(state: CwAppState) {
     // keying rather than a UI-only toggle.
     val txOn by engine.transmittingLive.observeAsState(false)
 
-    var utc by remember { mutableStateOf(utcNow()) }
+    var utc by remember { mutableStateOf(utcTime(System.currentTimeMillis())) }
     LaunchedEffect(Unit) {
         while (true) {
-            utc = utcNow()
+            utc = utcTime(System.currentTimeMillis())
             kotlinx.coroutines.delay(1000)
         }
     }
@@ -180,13 +176,15 @@ fun OperateScreen(state: CwAppState) {
             KeyerRow(state, txOn)
         }
 
+        LogFailedBar(state)
+
         // ---- Entry row ----
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val isDupe = state.log.any { it.call.equals(state.call, ignoreCase = true) && state.call.isNotBlank() }
+            val isDupe = isDupe(state.log, state.call, System.currentTimeMillis())
             EntryField("CALL", state.call, Signal, Modifier.weight(1.4f), isDupe) { state.call = it.uppercase() }
             EntryField("RST S", state.rstSent, Accent, Modifier.weight(1f)) { state.rstSent = it }
             EntryField("EXCH R", state.rcvdExchange, Accent, Modifier.weight(1f)) { state.rcvdExchange = it.uppercase() }
@@ -536,22 +534,19 @@ private fun DialStepButton(label: String, description: String, enabled: Boolean,
 
 private fun logQso(state: CwAppState) {
     if (state.call.isBlank()) return
-    state.log.add(
-        0,
+    val now = System.currentTimeMillis()
+    val dialHz = GeneralVariables.band
+    state.addLogEntry(
         CwLogEntry(
-            call = state.call.uppercase(), band = loggedBandName(GeneralVariables.band, state.toneHz),
-            timeUtc = utcNow(),
+            call = state.call.uppercase(), band = loggedBandName(dialHz, state.toneHz),
+            timeUtc = utcTime(now),
             rstSent = state.rstSent, rstRcvd = state.rstRcvd,
-            exchRcvd = state.rcvdExchange, wpm = state.engine.config.charWpm, synced = false,
+            exchRcvd = state.rcvdExchange, wpm = state.engine.config.charWpm,
+            timeMs = now, freqHz = onAirHz(dialHz, state.toneHz),
         ),
     )
     state.call = ""
     state.rcvdExchange = ""
-}
-
-private fun utcNow(): String {
-    val f = SimpleDateFormat("HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-    return f.format(Date())
 }
 
 private const val MAX_ROWS = 44

@@ -197,6 +197,10 @@ class ComposeMainActivity : AppCompatActivity() {
                 val cwMacroStore = remember {
                     radio.ks3ckc.cwaf.ui.cw.configCwMacroStore(mainViewModel.databaseOpr)
                 }
+                // And the contacts.
+                val cwLogStore = remember {
+                    radio.ks3ckc.cwaf.ui.cw.sqliteCwLogStore(mainViewModel.databaseOpr)
+                }
                 Crossfade(
                     targetState = showSplash,
                     animationSpec = tween(durationMillis = 360),
@@ -208,7 +212,7 @@ class ComposeMainActivity : AppCompatActivity() {
                         )
                     } else {
                         radio.ks3ckc.cwaf.ui.cw.CwafApp(
-                            cwEngine, callsignStore, cwPrefsStore, mainViewModel, cwMacroStore,
+                            cwEngine, callsignStore, cwPrefsStore, mainViewModel, cwMacroStore, cwLogStore,
                         )
                     }
                 }
@@ -745,6 +749,7 @@ class ComposeMainActivity : AppCompatActivity() {
         mainViewModel.ft8SignalListener.stopListen()
         mainViewModel.hamRecorder?.stopRecord()
         mainViewModel.utcTimer?.delete()
+        radio.ks3ckc.cwaf.ui.cw.flushCwLog()
         System.exit(0)
     }
 }

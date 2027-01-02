@@ -82,7 +82,6 @@ import com.k1af.ft8af.ft8transmit.MeterProtectionController;
 import com.k1af.ft8af.ft8transmit.OnDoTransmitted;
 import com.k1af.ft8af.ft8transmit.OnTransmitSuccess;
 import com.k1af.ft8af.ft8transmit.TuneMethod;
-import com.k1af.ft8af.html.LogHttpServer;
 import com.k1af.ft8af.icom.WifiRig;
 import com.k1af.ft8af.log.QSLCallsignRecord;
 import com.k1af.ft8af.log.QSLRecord;
@@ -129,7 +128,6 @@ import radio.ks3ckc.cwaf.UsbPermissionIntentsKt;
 import radio.ks3ckc.cwaf.pskreporter.PskReporterSender;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Timer;
@@ -453,9 +451,6 @@ public class MainViewModel extends ViewModel {
     //followed callsign list
     //public ArrayList<String> followCallsign = new ArrayList<>();
 
-
-    //log management HTTP SERVER
-    private final LogHttpServer httpServer;
 
     /**
      * Get the MainViewModel instance, ensuring a unique instance exists throughout the entire app lifecycle.
@@ -899,13 +894,8 @@ public class MainViewModel extends ViewModel {
         meterProtectionController.setTransmitSignal(ft8TransmitSignal);
         ft8TransmitSignal.setMeterProtectionController(meterProtectionController);
 
-        //open HTTP SERVER
-        httpServer = new LogHttpServer(this, LogHttpServer.DEFAULT_PORT);
-        try {
-            httpServer.start();
-        } catch (IOException e) {
-            Log.e(TAG, "http server error:" + e.getMessage());
-        }
+        // The chassis' log web page (LogHttpServer) is deliberately not started: it has no
+        // password, and would show this database to every device on the network.
     }
 
     public void setTransmitIsFreeText(boolean isFreeText) {

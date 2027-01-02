@@ -23,9 +23,10 @@ import com.k1af.ft8af.MainViewModel
 import radio.ks3ckc.cwaf.cw.CwEngine
 import radio.ks3ckc.cwaf.cw.CwSidetonePlayer
 import radio.ks3ckc.cwaf.theme.BgApp
+import java.util.UUID
 import kotlin.math.roundToInt
 
-/** A logged CW contact, kept in memory for the Log screen (DB logging is phase 2). */
+/** A logged CW contact, saved by [CwLogStore]. */
 data class CwLogEntry(
     val call: String,
     val band: String,
@@ -36,6 +37,12 @@ data class CwLogEntry(
     val exchRcvd: String = "",
     val wpm: Int = 20,
     val synced: Boolean = false,
+    /** Identifies the saved contact; given by [CwAppState.addLogEntry]. */
+    val id: String = "",
+    /** When the contact was made, in Unix milliseconds. */
+    val timeMs: Long = 0,
+    /** The frequency the signal was on, in Hz. */
+    val freqHz: Long = 0,
 )
 
 /** One programmable CW macro (function-key text with {VAR} substitutions). */
@@ -43,13 +50,14 @@ data class CwMacro(val name: String, val key: String, val text: String)
 
 /**
  * Shared, screen-spanning state for the CW app: the live [engine] plus the
- * operator entry, macro set, in-memory log, and the local [sidetone] used by the
+ * operator entry, macro set, contact log, and the local [sidetone] used by the
  * trainer. Held once by [CwafApp] and handed to each screen.
  *
  * The operator's own callsign is persisted in [callsignStore] (the app's
  * config table); [myCall] mirrors it as observable state. The CW settings
  * (speed, Farnsworth, tone, squelch) are persisted in [prefsStore] and mirrored
- * by [mode]. The macros are persisted in [macroStore] and mirrored by [macros].
+ * by [mode]. The macros are persisted in [macroStore] and mirrored by [macros],
+ * and the contacts in [logStore], mirrored by [log].
  *
  * [mainViewModel] is the chassis view model the inherited Radio & Audio
  * settings screen and the band picker drive the rig through. It is null in
@@ -65,6 +73,7 @@ class CwAppState(
     val mainViewModel: MainViewModel? = null,
     private val macroStore: CwMacroStore = InMemoryCwMacroStore(),
     val dial: DialStepper? = mainViewModel?.let(::chassisDialStepper),
+    private val logStore: CwLogStore = InMemoryCwLogStore(),
 ) {
     val sidetone = CwSidetonePlayer()
 
@@ -204,14 +213,61 @@ class CwAppState(
 
     val log = mutableStateListOf<CwLogEntry>()
 
+    /** Whether the log could not be read or written, so what is on screen may not be saved. */
+    var logFailed by mutableStateOf(false)
+        private set
+
+    private val onLogError = { logFailed = true }
+
+    @Volatile private var logLoaded = false
+
+    /** What was deleted this session, so a retry can finish a delete that failed. */
+    private val deletedLogIds = mutableSetOf<String>()
+
+    /**
+     * Ask the store for the saved contacts. They go below anything logged while
+     * the read was running, so the position of an entry being edited holds.
+     */
+    fun loadLog() {
+        logStore.load(onLogError) { saved ->
+            logLoaded = true
+            val shown = log.mapTo(HashSet()) { it.id }
+            log.addAll(saved.filter { it.id !in shown })
+        }
+    }
+
+    /**
+     * Try again after [logFailed]: read the log if that never worked, and write
+     * everything on screen. Rows that were already saved are unchanged by it.
+     */
+    fun retryLog() {
+        logFailed = false
+        val onScreen = log.toList()
+        if (!logLoaded) loadLog()
+        deletedLogIds.forEach { logStore.delete(it, onLogError) }
+        onScreen.forEach { logStore.save(it, onLogError) }
+    }
+
+    /** Log a contact: newest first on screen, and saved. */
+    fun addLogEntry(entry: CwLogEntry) {
+        val added = entry.copy(id = UUID.randomUUID().toString())
+        log.add(0, added)
+        logStore.save(added, onLogError)
+    }
+
     /** Replace the log entry at [index] with [edited] (Log screen → edit). */
     fun updateLogEntry(index: Int, edited: CwLogEntry) {
-        if (index in log.indices) log[index] = edited
+        if (index !in log.indices) return
+        log[index] = edited
+        logStore.save(edited, onLogError)
     }
 
     /** Remove the log entry at [index] (Log screen → delete). */
     fun deleteLogEntry(index: Int) {
-        if (index in log.indices) log.removeAt(index)
+        if (index !in log.indices) return
+        val id = log.removeAt(index).id
+        deletedLogIds += id
+        logStore.delete(id, onLogError)
     }
 
     /** Whether the band picker is open. Opened from Operate's band bar, hosted by [CwafApp]. */
@@ -257,7 +313,7 @@ enum class CwTab { OPERATE, TRAINER, MACROS, LOG, SETTINGS }
  * handed in as a value because the read is asynchronous: [CwAppState.myCall] is
  * observable state, so the saved callsign appears when the read completes, even
  * if that is after the first composition. [prefsStore] persists the CW settings
- * and [macroStore] the macros the same way. [mainViewModel] gives the Radio &
+ * and [macroStore] the macros the same way, and [logStore] the contacts. [mainViewModel] gives the Radio &
  * Audio settings, the band picker and the dial steppers the chassis they drive
  * (see [CwAppState.mainViewModel]).
  */
@@ -268,14 +324,16 @@ fun CwafApp(
     prefsStore: CwPrefsStore = InMemoryCwPrefsStore(),
     mainViewModel: MainViewModel? = null,
     macroStore: CwMacroStore = InMemoryCwMacroStore(),
+    logStore: CwLogStore = remember { InMemoryCwLogStore() },
 ) {
-    val state = remember(engine, callsignStore, prefsStore, mainViewModel, macroStore) {
-        CwAppState(engine, callsignStore, prefsStore, mainViewModel, macroStore)
+    val state = remember(engine, callsignStore, prefsStore, mainViewModel, macroStore, logStore) {
+        CwAppState(engine, callsignStore, prefsStore, mainViewModel, macroStore, logStore = logStore)
     }
     LaunchedEffect(state) {
         state.loadMyCall()
         state.loadMode()
         state.loadMacros()
+        state.loadLog()
     }
     DialHoldEffect(state.dial)
     var tab by rememberSaveable { mutableStateOf(CwTab.OPERATE) }
