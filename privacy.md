@@ -11,7 +11,7 @@ The full policy is published at [cwaf.app/privacy](https://cwaf.app/privacy). Th
 - **Microphone.** Audio from the phone's microphone or a connected audio interface is processed in memory on your device to decode Morse code and draw the waterfall. It is not recorded or uploaded.
 - **Location.** The app declares no location permission. It does not request or use your location.
 - **Callsign.** The callsign you enter in Settings is saved in the app's local settings database. It goes out on the air inside the CW you choose to transmit. The app does not send it to us or to any online service.
-- **Contact log.** Contacts you log are saved in the app's local database on your device until you delete them or uninstall the app. They are not uploaded.
+- **Contact log.** Contacts you log are saved in the app's local database on your device until you delete them or uninstall the app. They are not uploaded. If you export the log (version 0.6.0 and later), the file goes only to the place you save it or the app you share it with.
 
 ## Network
 

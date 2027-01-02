@@ -85,9 +85,11 @@ internal fun LogFailedBar(state: CwAppState) {
     )
 }
 
+internal fun qsoCount(count: Int): String = if (count == 1) "1 QSO" else "$count QSOs"
+
 /** The Log screen's subtitle: the count, and how to change an entry once there is one. */
 internal fun logSubtitle(count: Int): String {
-    val qsos = if (count == 1) "1 QSO" else "$count QSOs"
+    val qsos = qsoCount(count)
     return if (count == 0) "$qsos · CW" else "$qsos · CW · tap one to edit or delete"
 }
 
@@ -145,6 +147,7 @@ internal fun LogScreen(state: CwAppState, modal: ModalHost) {
                 Text("No QSOs yet — work someone on Operate.", color = TextFaint, fontSize = 13.sp)
             }
         } else {
+            LogExportRow(state.log)
             LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
